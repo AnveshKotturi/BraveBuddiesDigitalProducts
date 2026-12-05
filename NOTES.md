@@ -49,3 +49,10 @@ PL 39 zl, EU 9.99 EUR, US 12.99 USD, CA 16.99 CAD, AU 19.99 AUD.
 - Deployed version 548b82c3. No paid tests run. Build cost: 0.
 - Next: user's go for one Stripe test purchase + book; log cost in P&L.
 
+## 2026-12-05: page model switched to GPT Image 2 (not deployed, not tested)
+- Page pictures now use `openai/gpt-image-2` (IMAGE_MODEL in wrangler.jsonc), size 1024x1024, quality medium, jpeg. All refs for the page (child + its buddies, max 16) go in `images` as data URIs. Response: image URL (`image` or `result.image`), fetched to bytes; base64 also handled.
+- Cast/child refs still FLUX.2 klein. Inspector unchanged apart from sniffing PNG vs JPEG for the data URI.
+- Old FLUX.2 dev version: git tag v1.0 (was src/workflow.flux2dev.bak.js).
+- cost.json: page tries x 0.055 (GPT Image 2 medium, estimate) + refs x 0.016 + 4 text passes x 0.005.
+- Dry run passed. Not verified against the live API: input/response format is from the docs only.
+- Next: owner's go for deploy + one test book.

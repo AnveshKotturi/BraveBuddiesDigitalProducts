@@ -172,6 +172,9 @@ const b64 = (u) => {
   return btoa(s);
 };
 
+const mimeOf = (u) => (u[0] === 0x89 && u[1] === 0x50 ? "image/png" : "image/jpeg");
+const dataUri = (u) => `data:${mimeOf(u)};base64,${b64(u)}`;
+
 // Vision check of one finished picture. Returns { pass, problems: [] }.
 async function inspect(env, img, checklist) {
   const ask =
@@ -181,7 +184,7 @@ async function inspect(env, img, checklist) {
   for (const model of env.VISION_MODEL.split(",").map((m) => m.trim())) {
     try {
       const r = await env.AI.run(model, {
-        messages: [{ role: "user", content: [{ type: "text", text: ask }, { type: "image_url", image_url: { url: `data:image/jpeg;base64,${b64(img)}` } }] }],
+        messages: [{ role: "user", content: [{ type: "text", text: ask }, { type: "image_url", image_url: { url: dataUri(img) } }] }],
         max_tokens: 400,
         temperature: 0,
       });
@@ -209,6 +212,26 @@ async function flux(env, prompt, refs = [], size = 1024, model = env.IMAGE_MODEL
   return u;
 }
 
+// Page pictures: OpenAI GPT Image 2 on Workers AI. Up to 16 reference images as data URIs.
+// Docs show the result as an image URL, either top-level "image" or nested "result.image"; base64 / data URI handled too.
+async function gptImage(env, prompt, refs = [], model = env.IMAGE_MODEL) {
+  const input = { prompt, size: "1024x1024", quality: "medium", output_format: "jpeg" };
+  const imgs = refs.filter(Boolean).slice(0, 16).map(dataUri);
+  if (imgs.length) input.images = imgs;
+  const out = await env.AI.run(model, input);
+  const img = out?.image ?? out?.result?.image ?? out?.data?.[0]?.b64_json;
+  if (!img || typeof img !== "string") throw new Error("gpt-image-2: no image in response " + JSON.stringify(out).slice(0, 200));
+  if (/^https?:/.test(img)) {
+    const r = await fetch(img);
+    if (!r.ok) throw new Error(`gpt-image-2: image fetch ${r.status}`);
+    return new Uint8Array(await r.arrayBuffer());
+  }
+  const bin = atob(img.replace(/^data:[^,]*,/, ""));
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+
 const getBytes = async (env, key) => {
   const o = await env.BOOKS.get(key);
   return o ? new Uint8Array(await o.arrayBuffer()) : null;
@@ -219,10 +242,10 @@ export class BookWorkflow extends WorkflowEntrypoint {
     const { id, email } = event.payload;
     const env = this.env;
     const status = (d) => putJson(env, `orders/${id}/status.json`, d);
-    // Rough cost per book (USD), from Cloudflare list prices: FLUX.2 dev page with refs ~0.07, klein 512px ~0.016, text pass ~0.005, vision check ~0.002.
+    // Rough cost per book (USD), from Cloudflare list prices: GPT Image 2 medium 1024 page ~0.055 (estimate), klein 512px ~0.016, text pass ~0.005, vision check ~0.002.
     const cost = { pages: 0, refs: 0, text: 4, saveAt: null };
     const saveCost = () =>
-      env.BOOKS.put(`orders/${id}/cost.json`, JSON.stringify({ ...cost, usd: +(cost.pages * 0.072 + cost.refs * 0.016 + cost.text * 0.005).toFixed(3) }));
+      env.BOOKS.put(`orders/${id}/cost.json`, JSON.stringify({ ...cost, usd: +(cost.pages * 0.055 + cost.refs * 0.016 + cost.text * 0.005).toFixed(3) }));
     try {
       const o = await getJson(env, `orders/${id}/order.json`);
       await status({ status: "generating", step: "Writing the story" });
@@ -296,7 +319,7 @@ export class BookWorkflow extends WorkflowEntrypoint {
               `${j.must.length ? " The picture must clearly show: " + j.must.join("; ") + "." : ""} ` +
               `Keep every character exactly as in the reference images. ${ANATOMY}${avoid} ${STYLE}`;
             tries++;
-            const img = await flux(env, prompt, refs.filter(Boolean));
+            const img = await gptImage(env, prompt, refs);
             const qa = await inspect(env, img, checklist);
             if (!best || qa.problems.length < best.qa.problems.length) best = { img, qa, attempt: a + 1 };
             if (qa.pass) break;
