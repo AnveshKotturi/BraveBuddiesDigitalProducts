@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Brave Buddies: personalised bedtime books for little worries</title>
+<meta name="description" content="A picture book starring your child and a cast of woodland friends who help with one real worry: the dark, a new sibling, nursery, the doctor and more. Ready in minutes." />
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<header class="top">
+  <a href="/" class="brand">Brave Buddies</a>
+  <nav><a href="#how">How it works</a><a href="#buddies">The Buddies</a><a href="#order" class="pill">Make a book</a></nav>
+</header>
+<main>
+  <div class="hero">
+    <div>
+      <h1>A bedtime book where your child is the brave one.</h1>
+      <p class="lead">Tell us your child's name and the one thing that worries them. The dark, a new baby, nursery, the dentist. Twelve woodland friends from Willowbrook Hollow help them through it, in a picture book made just for them.</p>
+      <a class="btn" href="#order">Make their book</a>
+      <span class="price-tag" id="heroPrice">PDF ready in minutes</span>
+    </div>
+    <div class="night">
+      <div class="stars"></div>
+      <div class="moon">🌙🦊</div>
+      <p>"Juniper held up her little lantern. 'The dark is just the day, resting,' she whispered. And Maya wasn't scared anymore."</p>
+    </div>
+  </div>
+
+  <section id="how">
+    <h2>How it works</h2>
+    <p class="sub">Two minutes for you. About ten minutes for us.</p>
+    <div class="steps">
+      <div class="card"><div class="n">1</div><b>Tell us about your child</b><p>Name, age, what they love, and the worry to help with.</p></div>
+      <div class="card"><div class="n">2</div><b>We make the book</b><p>A brand-new 10-page story with pictures painted for your child, not a template with a name swapped in.</p></div>
+      <div class="card"><div class="n">3</div><b>Read it tonight</b><p>Download the PDF to read on a tablet or print at home. Keep it forever.</p></div>
+    </div>
+  </section>
+
+  <section id="buddies">
+    <h2>Meet the Brave Buddies</h2>
+    <p class="sub">Each story brings in the four or five friends who understand that worry best.</p>
+    <div class="buddies">
+      <div class="buddy"><div class="e">🦊</div><b>Juniper</b><small>Gentle leader with a little brass lantern. Always notices when someone feels wobbly.</small></div>
+      <div class="buddy"><div class="e">🦉</div><b>Otis</b><small>The night-watch owl who knows every star and every night-time sound.</small></div>
+      <div class="buddy"><div class="e">🌙</div><b>Luna</b><small>A shy moth whose wings glow brighter when she feels brave.</small></div>
+      <div class="buddy"><div class="e">🦡</div><b>Bramble</b><small>A bit grumpy, very kind. Builds things and loves a good plan.</small></div>
+      <div class="buddy"><div class="e">🦔</div><b>Pepper</b><small>Curls up when nervous. Learning that small hellos make big friends.</small></div>
+      <div class="buddy"><div class="e">🐭</div><b>Mabel</b><small>The Hollow's helper-nurse. Explains things clearly and never rushes.</small></div>
+      <div class="buddy"><div class="e">🐻</div><b>Rufus</b><small>A big brother who found out love grows bigger, not smaller.</small></div>
+      <div class="buddy"><div class="e">🐰</div><b>Kiki</b><small>Fast and funny. Sometimes worries about getting things wrong.</small></div>
+      <div class="buddy"><div class="e">🐥</div><b>Sunny</b><small>Loves splashing and singing. Bubbly from beak to boots.</small></div>
+      <div class="buddy"><div class="e">🐢</div><b>Tomtom</b><small>Slow and steady. Learning takes time, and that's okay.</small></div>
+      <div class="buddy"><div class="e">🐿️</div><b>Fig</b><small>Hates goodbyes, but always keeps a hug in her pocket.</small></div>
+      <div class="buddy"><div class="e">🌳</div><b>Grandpa Willow</b><small>The storyteller of the Hollow. Wise, slow-talking, endlessly patient.</small></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Little worries we help with</h2>
+    <div class="worries" id="worryChips"></div>
+  </section>
+
+  <section id="order">
+    <h2>Make their book</h2>
+    <p class="sub">We only use these details to write this one book.</p>
+    <form class="order" id="orderForm">
+      <div class="note" id="closedNote" hidden>We're putting the finishing touches on the shop. Orders open very soon.</div>
+      <div class="row">
+        <div><label for="n">Child's first name</label><input id="n" name="childName" type="text" maxlength="20" required placeholder="e.g. Maya" /></div>
+        <div class="row">
+          <div><label for="a">Age</label><select id="a" name="age"><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option></select></div>
+          <div><label for="p">In the story</label><select id="p" name="pronoun"><option value="she">she / her</option><option value="he">he / him</option><option value="they">they / them</option></select></div>
+        </div>
+      </div>
+      <div><label for="w">What should the story help with?</label><select id="w" name="worry"></select></div>
+      <div>
+        <label>Three things they love (optional)</label>
+        <div class="row three">
+          <input type="text" name="fav1" maxlength="40" placeholder="dinosaurs" />
+          <input type="text" name="fav2" maxlength="40" placeholder="strawberries" />
+          <input type="text" name="fav3" maxlength="40" placeholder="their dog Bobo" />
+        </div>
+      </div>
+      <div>
+        <label>How should your child look in the pictures?</label>
+        <div class="row four">
+          <select name="skin" aria-label="Skin tone"><option>light</option><option>fair</option><option selected>medium</option><option>olive</option><option>brown</option><option>dark brown</option></select>
+          <select name="hairColour" aria-label="Hair colour"><option>blonde</option><option>light brown</option><option selected>dark brown</option><option>black</option><option>red</option><option>ginger</option></select>
+          <select name="hairStyle" aria-label="Hair style"><option selected>short</option><option>long</option><option>curly</option><option>braids</option><option>buzz cut</option><option>ponytail</option></select>
+          <label class="check plain"><input type="checkbox" name="glasses" /> Glasses</label>
+        </div>
+        <div class="hint">We never ask for photos of your child.</div>
+      </div>
+      <div><label for="d">Dedication (optional)</label><textarea id="d" name="dedication" maxlength="140" placeholder="For Maya, the bravest girl we know. Love, Mum &amp; Dad"></textarea></div>
+      <div class="row"><div><label for="m">Price</label><select id="m" name="market"></select></div></div>
+      <label class="check plain">
+        <input type="checkbox" name="consent" required />
+        <span>I want my book made straight away. I understand that because it's personalised digital content made right after payment, I lose my 14-day right to withdraw once it's delivered. I agree to the <a href="/terms.html">terms</a>.</span>
+      </label>
+      <div class="err" id="err" hidden></div>
+      <div><button class="btn" id="payBtn">Make the book</button></div>
+    </form>
+  </section>
+
+  <section class="faq">
+    <h2>Questions</h2>
+    <details><summary>What exactly do I get?</summary><p>A PDF picture book: a cover, 10 illustrated story pages and a sleepy ending, plus your own dedication if you add one. It's made for your child, so no two books are the same.</p></details>
+    <details><summary>How fast is it?</summary><p>Usually 5 to 10 minutes after payment. Every picture is checked before it goes into the book. Keep the page open and the download button appears there.</p></details>
+    <details><summary>Is it made with AI?</summary><p>Yes. The story and the pictures are created with AI, following strict rules for calm, kind, age-appropriate content. We never use photos of your child.</p></details>
+    <details><summary>Is this therapy?</summary><p>No. It's a gentle bedtime story with simple ideas children can copy, like slow breathing or a brave word. For ongoing fears, please talk to your doctor or a child specialist.</p></details>
+    <details><summary>Can I print it?</summary><p>Yes, as many copies as you like for your family.</p></details>
+  </section>
+</main>
+<footer class="foot">
+  <p><a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a> · Stories and pictures are made with AI and checked against our children's content rules.</p>
+  <p class="muted" id="seller"></p>
+</footer>
+<script src="/app.js"></script>
+</body>
+</html>

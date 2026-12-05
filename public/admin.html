@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>Review queue · Brave Buddies</title>
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<header class="top"><a href="/" class="brand">Brave Buddies</a><span class="muted">Owner review</span></header>
+<main>
+  <section>
+    <h2>Books waiting for your check</h2>
+    <p class="sub">Open each book, look at the flagged pages, then release it to the customer or hold it (you then remake or refund it in Stripe).</p>
+    <form id="login" class="order" style="max-width:420px">
+      <label for="k">Owner key</label>
+      <input id="k" type="text" autocomplete="off" />
+      <button class="btn">Show queue</button>
+    </form>
+    <div id="list"></div>
+  </section>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  let key = sessionStorage.getItem("bbKey") || "";
+  const call = (path, body) => fetch(path, { method: "POST", headers: { "x-admin-key": key, "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  async function load() {
+    const r = await call("/api/admin/review");
+    if (!r.ok) { $("list").innerHTML = '<p class="err">Wrong key.</p>'; return; }
+    $("login").hidden = true;
+    const { items } = await r.json();
+    if (!items.length) { $("list").innerHTML = "<p>Nothing waiting. Every book so far passed the checks.</p>"; return; }
+    $("list").innerHTML = items.map((b) => `
+      <div class="card" style="margin-bottom:14px">
+        <b>${esc(b.title || "Untitled")}</b> <span class="muted">· ${esc(b.at?.slice(0, 16).replace("T", " "))}</span>
+        <p>Flagged picture pages: ${esc((b.flagged || []).map((n) => n === 0 ? "cover" : "page " + n).join(", "))}${b.stoppedEarly ? " (stopped after the first pages to save cost)" : ""}</p>
+        ${b.pdfUrl ? `<p><a href="${b.pdfUrl}" target="_blank" rel="noopener">Open the book</a></p>` : ""}
+        <p>${b.pdfUrl ? `<button class="btn" data-a="release" data-id="${esc(b.id)}">Looks good: send to customer</button> ` : ""}
+        <button class="btn" style="background:#e8e2d2" data-a="hold" data-id="${esc(b.id)}">Hold: I'll remake or refund</button></p>
+      </div>`).join("");
+  }
+  $("list").onclick = async (e) => {
+    const b = e.target.closest("button[data-a]");
+    if (!b) return;
+    b.disabled = true;
+    await call(b.dataset.a === "release" ? "/api/admin/release" : "/api/admin/refund-note", { id: b.dataset.id });
+    load();
+  };
+  $("login").onsubmit = (e) => { e.preventDefault(); key = $("k").value.trim(); sessionStorage.setItem("bbKey", key); load(); };
+  if (key) load();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Your book · Brave Buddies</title>
+<meta name="robots" content="noindex" />
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+<header class="top"><a href="/" class="brand">Brave Buddies</a></header>
+<main><div class="status" id="box"><div class="spinner"></div><p>Checking your order…</p></div></main>
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  const id = q.get("id") || "";
+  const sid = q.get("session_id") || "";
+  const box = document.getElementById("box");
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  async function tick() {
+    let s;
+    try { s = await fetch(`/api/order/${id}?session_id=${encodeURIComponent(sid)}`, { cache: "no-store" }).then((r) => r.json()); } catch {}
+    if (!s || s.error) { box.innerHTML = "<p>We couldn't find this order. Please check your link.</p>"; return; }
+    const stale = s.status === "generating" && !s.review && Date.now() - new Date(s.updatedAt).getTime() > 10 * 60 * 1000;
+    if (s.status === "ready") {
+      box.innerHTML = `<div style="font-size:56px">🌙🦊</div><h2>${esc(s.title || "Your book is ready")}</h2><p><a class="btn" href="${s.pdfUrl}" target="_blank" rel="noopener">Download the PDF</a></p><p class="muted">Save it to your phone or tablet, or print it at home. Sweet dreams!</p>`;
+      return;
+    }
+    if (s.status === "failed" || stale) {
+      box.innerHTML = `<h2>Something went wrong with this book</h2><p>Sorry about that. Please reply to your payment receipt email with this order number and we'll fix it or refund you.</p><p class="muted">Order ${esc(id)}</p>`;
+      return;
+    }
+    box.innerHTML = s.status === "awaiting_payment"
+      ? `<div class="spinner"></div><h2>Confirming your payment…</h2><p class="muted">This takes a few seconds.</p>`
+      : `<div class="spinner"></div><h2>Making the book</h2><p>${esc(s.step || "Getting started")}…</p><p class="muted">${s.review ? "A person is giving it a last look. This can take up to a few hours; bookmark this page." : "Usually 5 to 10 minutes. Keep this page open, or bookmark it and come back later."}</p>`;
+    setTimeout(tick, 5000);
+  }
+  tick();
+})();
+</script>
+</body>
+</html>

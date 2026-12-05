@@ -1,0 +1,19 @@
+{
+  "name": "brave-buddies",
+  "keep_vars": true,
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./public", "run_worker_first": ["/api/*", "/book/*"] },
+  "ai": { "binding": "AI" },
+  "r2_buckets": [{ "binding": "BOOKS", "bucket_name": "brave-buddies" }],
+  "workflows": [{ "name": "book-workflow", "binding": "BOOK", "class_name": "BookWorkflow" }],
+  "vars": {
+    "TEXT_MODEL": "@cf/zai-org/glm-5.3,@cf/openai/gpt-oss-120b,@cf/meta/llama-4-scout-17b-16e-instruct",
+    "IMAGE_MODEL": "@cf/black-forest-labs/flux-2-dev",
+    "REF_MODEL": "@cf/black-forest-labs/flux-2-klein-9b",
+    "VISION_MODEL": "@cf/meta/llama-4-scout-17b-16e-instruct,@cf/google/gemma-4-26b-a4b-it"
+  },
+  "triggers": { "crons": ["15 3 * * *"] },
+  "observability": { "enabled": true }
+}

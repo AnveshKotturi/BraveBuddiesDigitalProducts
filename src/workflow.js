@@ -1,0 +1,357 @@
+// Durable book maker: each step is retried on its own, so one failed picture doesn't restart the book.
+import { WorkflowEntrypoint } from "cloudflare:workers";
+import { CAST, WORRIES, STYLE, castFor, castSheetPrompt } from "./cast.js";
+import { PRONOUNS } from "./validate.js";
+import { buildPdf } from "./pdf.js";
+import { getJson, putJson } from "./store.js";
+
+const PAGES = 12;
+const HUMANIZE =
+  "Write like a real picture-book author reading aloud to one child, not like an AI. Rules: " +
+  "concrete, specific details from this child's world; vary sentence length; natural dialogue with contractions; small funny or odd moments. " +
+  "Never state the lesson ('Maya learned that...', 'and that was okay', 'she realised...'); show it through what she does. " +
+  "No 'not X but Y' contrasts, no lists of three, no dramatic one-line fragments, no em or en dashes, no repeated sentence openings. " +
+  "Avoid these words: magical, journey, embark, gently (more than once), softly (more than once), whispered (more than once), suddenly, " +
+  "heart (figurative), warmth, sense of, realised, vibrant, tapestry, testament, delve, crucial. " +
+  "Don't open the book with the place name or the child's age.";
+
+const RETRY = { retries: { limit: 3, delay: "10 seconds", backoff: "exponential" }, timeout: "5 minutes" };
+
+function wordsFor(age) {
+  if (age <= 4) return "25-35 words per page (about 350 words in total), very simple sentences, gentle repetition and a refrain";
+  if (age <= 6) return "40-55 words per page (about 550 words in total), simple sentences, a little humour";
+  return "60-75 words per page (about 800 words in total), richer vocabulary, a small mystery to solve";
+}
+
+function childLook(o) {
+  const a = o.appearance;
+  return `a ${o.age}-year-old child with ${a.skin} skin, ${a.hairColour} ${a.hairStyle} hair${a.glasses ? ", round glasses" : ""}, wearing cosy star-print pyjamas`;
+}
+
+function parseJson(text) {
+  const t = String(text).replace(/^[\s\S]*?(\{)/, "$1").replace(/\}[^}]*$/, "}");
+  return JSON.parse(t);
+}
+
+async function writeStory(env, o) {
+  const cast = castFor(o.worry);
+  const castText = cast.map((c) => `- ${c.key}: ${c.name} the ${c.species}. ${c.personality}.`).join("\n");
+  const system =
+    "You are a warm, experienced children's picture-book author. Write calm bedtime stories for ages 3-8. " +
+    "Never frightening or shaming, no violence, no villains, no medical or therapy claims, no brands, no real people. " +
+    "The child is the hero and solves the problem with the Buddies' help; grown-ups are loving and safe. " +
+    "Show the feeling as normal and give one or two coping ideas a child can copy at bedtime, then end sleepy and safe. " +
+    HUMANIZE + " " +
+    "Reply with JSON only.";
+  const prompt =
+    `Write a ${PAGES}-page picture book as JSON: {"title": string (max 8 words, includes the child's name), ` +
+    `"coverScene": string, "pages": [{"text": string, "setting": string, "scene": string, "shot": string, "mustShow": [string], "characters": [cast keys]}] x${PAGES}, "closingLine": string, ` +
+    `"toolkit": [{"title": string (2-4 words), "line": string (one sentence a parent can say)}] x3 (the coping ideas used in the story)}.\n` +
+    `Structure: pages 1-2 cosy setup, 3-4 the worry appears, 5-9 the Buddies help and ${o.childName} tries the ideas, 10-11 ${o.childName} is brave on their own, 12 calm and sleepy.\n` +
+    `Child: ${o.childName}, age ${o.age}, pronouns ${PRONOUNS[o.pronoun]}.\n` +
+    `The story helps with: ${WORRIES[o.worry].label}.\n` +
+    `Things ${o.childName} loves (weave in naturally): ${o.favourites.join(", ") || "none given"}.\n` +
+    `Setting: Willowbrook Hollow, a cosy woodland village where the Brave Buddies live.\n` +
+    `Buddies to use (4-5 of them, each with a clear moment):\n${castText}\n` +
+    `Length: ${wordsFor(o.age)}. Use ${o.childName}'s name often. "setting" names one real place for the page (e.g. "indoors: ${o.childName}'s bedroom", "outdoors: garden path at dusk"); everything in "scene" must physically belong there. ` +
+    `Grandpa Willow is a big tree: he only appears outdoors or seen through a window, never inside. Woodland friends visit indoors only as guests (on the windowsill, on the bed); outdoor things like paths, stones, grass and trees never appear inside a room. ` +
+    `"scene" is a short illustration brief (action, mood) that matches the text exactly. ` +
+    `"shot" varies across pages (close-up, wide landscape, from behind, low angle, cosy interior, bird's-eye) and shows characters DOING something together, not posing. ` +
+    `"mustShow" lists 1-3 concrete objects or actions from the text that the picture must contain, with where they are (e.g. "dinosaur backpack worn on ${o.childName}'s back"). Never mention an object in the text that the picture can't show. 1-3 Buddies per page.`;
+  let story, lastErr;
+  for (const model of env.TEXT_MODEL.split(",").map((m) => m.trim())) {
+    try {
+      const r = await env.AI.run(model, {
+        messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
+        max_tokens: 8000,
+        temperature: 0.8,
+        response_format: { type: "json_object" },
+      });
+      const text = r.response ?? r.choices?.[0]?.message?.content ?? r;
+      story = typeof text === "object" ? text : parseJson(text);
+      if (story?.pages?.length >= PAGES) break;
+      lastErr = new Error("story incomplete from " + model);
+    } catch (e) {
+      lastErr = e;
+    }
+    story = null;
+  }
+  if (!story) throw lastErr;
+  story.pages = story.pages.slice(0, PAGES);
+  story.cast = cast.map((c) => `${c.name} the ${c.species}`);
+  const used = new Set(cast.map((c) => c.key));
+  story.others = Object.entries(CAST).filter(([k]) => !used.has(k)).slice(0, 6).map(([, c]) => `${c.name} the ${c.species}`);
+  return story;
+}
+
+// Third pass: an art director plans each picture from the FINAL text, so the picture shows exactly what the words say.
+async function artDirect(env, story, o, castKeys) {
+  const castText = castKeys.map((k) => `${k}: ${CAST[k].name} the ${CAST[k].species}`).join("; ");
+  const ask =
+    "You are the art director of a children's picture book. For each page below, plan ONE illustration that shows exactly the moment the words describe. " +
+    "List every concrete thing the words mention that can be seen (objects, where they are, what the child is doing with hands and body, light, colours, expressions). " +
+    "Hands: say exactly what each of the child's two hands is doing (e.g. \"right hand holds the T-Rex book, left hand tucks the blanket under her chin\"); at most two hand actions per picture, put any other props on the bed, floor or table instead of in hands. One moment per picture. " +
+    "Do not add anything the words don't mention except natural background for the setting. Things inside a room stay plausible for that room; " +
+    "Grandpa Willow is a tree and can only be outdoors or seen through a window. " +
+    `The child is ${o.childName}, age ${o.age}. Buddy keys: ${castText}. ` +
+    'Return JSON: {"pages": [{"setting": string, "shot": string, "scene": string (one or two sentences), ' +
+    '"mustShow": [3-6 short strings, each one visible detail with its position], "characters": [buddy keys visible]}]} with exactly ' +
+    story.pages.length + " items, in order.\n\n" +
+    story.pages.map((p, i) => `Page ${i + 1}: ${p.text}`).join("\n");
+  for (const model of env.TEXT_MODEL.split(",").map((m) => m.trim())) {
+    try {
+      const r = await env.AI.run(model, { messages: [{ role: "user", content: ask }], max_tokens: 6000, temperature: 0.3, response_format: { type: "json_object" } });
+      const t = r.response ?? r.choices?.[0]?.message?.content ?? r;
+      const j = typeof t === "object" ? t : parseJson(t);
+      if (Array.isArray(j.pages) && j.pages.length === story.pages.length) {
+        return { ...story, pages: story.pages.map((p, i) => ({ ...p, ...j.pages[i], text: p.text })) };
+      }
+    } catch {}
+  }
+  return story;
+}
+
+// Fourth pass (text only, cheap): a second reviewer checks every brief against its words BEFORE any picture is paid for.
+async function checkBriefs(env, story, o) {
+  const ask =
+    "You check illustration briefs for a children's picture book before any picture is drawn. For each page, compare the brief with the words. " +
+    "Fix the brief so that: the child's two hands each have one clear job (or rest naturally) and no more than two things are held; every visible thing in the words (objects, where they are, actions, hands, light, colours, expressions, who is present) is in mustShow; " +
+    "nothing in the brief contradicts or goes beyond the words; the setting is physically plausible (no outdoor things growing indoors; Grandpa Willow is a tree, outdoors only or seen through a window); " +
+    "only buddies the words mention are in characters. Keep good briefs unchanged. " +
+    'Return JSON {"pages": [{"setting", "shot", "scene", "mustShow": [3-6 strings], "characters": [keys]}]} with exactly ' + story.pages.length + " items.\n\n" +
+    story.pages
+      .map((p, i) => `Page ${i + 1} WORDS: ${p.text}\nBRIEF: ${JSON.stringify({ setting: p.setting, shot: p.shot, scene: p.scene, mustShow: p.mustShow, characters: p.characters })}`)
+      .join("\n\n");
+  for (const model of env.TEXT_MODEL.split(",").map((m) => m.trim())) {
+    try {
+      const r = await env.AI.run(model, { messages: [{ role: "user", content: ask }], max_tokens: 6000, temperature: 0.1, response_format: { type: "json_object" } });
+      const t = r.response ?? r.choices?.[0]?.message?.content ?? r;
+      const j = typeof t === "object" ? t : parseJson(t);
+      if (Array.isArray(j.pages) && j.pages.length === story.pages.length && j.pages.every((x) => x && x.scene)) {
+        return { ...story, pages: story.pages.map((p, i) => ({ ...p, ...j.pages[i], text: p.text })) };
+      }
+    } catch {}
+  }
+  return story;
+}
+
+// Second pass: an editor rewrites only the words, keeping every fact and visible object.
+async function humanizeStory(env, story, o) {
+  const draft = { title: story.title, pages: story.pages.map((p) => p.text), closingLine: story.closingLine, toolkit: story.toolkit };
+  const ask =
+    "You are the editor of a children's picture book. Rewrite the text below so it sounds like a real author wrote it. " + HUMANIZE +
+    ` Keep every event, name, object and the order of pages; keep each page about the same length; the child is ${o.childName}, age ${o.age}. ` +
+    "Return JSON with exactly the same shape: {title, pages: [string], closingLine, toolkit: [{title, line}]}.\n\n" + JSON.stringify(draft);
+  for (const model of env.TEXT_MODEL.split(",").map((m) => m.trim())) {
+    try {
+      const r = await env.AI.run(model, { messages: [{ role: "user", content: ask }], max_tokens: 6000, temperature: 0.7, response_format: { type: "json_object" } });
+      const t = r.response ?? r.choices?.[0]?.message?.content ?? r;
+      const j = typeof t === "object" ? t : parseJson(t);
+      if (Array.isArray(j.pages) && j.pages.length === story.pages.length && j.pages.every((x) => typeof x === "string" && x.length > 20)) {
+        const clean = (x) => String(x).replace(/\s*[\u2013\u2014]\s*/g, ", ");
+        return {
+          ...story,
+          title: clean(j.title || story.title),
+          closingLine: clean(j.closingLine || story.closingLine),
+          toolkit: Array.isArray(j.toolkit) && j.toolkit.length ? j.toolkit : story.toolkit,
+          pages: story.pages.map((p, i) => ({ ...p, text: clean(j.pages[i]) })),
+        };
+      }
+    } catch {}
+  }
+  return story;
+}
+
+const ANATOMY =
+  "Anatomically correct: every person has exactly two arms, two hands with five fingers each, two legs; animals have the right number of legs; " +
+  "no extra or missing limbs, no duplicated characters, no merged bodies, no text or letters.";
+
+const b64 = (u) => {
+  let s = "";
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+
+// Vision check of one finished picture. Returns { pass, problems: [] }.
+async function inspect(env, img, checklist) {
+  const ask =
+    "You inspect pictures for a children's book. Only report real, clearly visible failures of the items below; " +
+    "ignore colours, clothing details, art style and anything not listed. Count limbs carefully. Reply with JSON only: {\"pass\": boolean, \"problems\": [short strings]}. pass is true only if every item is satisfied.\n" +
+    checklist.map((c, i) => `${i + 1}. ${c}`).join("\n");
+  for (const model of env.VISION_MODEL.split(",").map((m) => m.trim())) {
+    try {
+      const r = await env.AI.run(model, {
+        messages: [{ role: "user", content: [{ type: "text", text: ask }, { type: "image_url", image_url: { url: `data:image/jpeg;base64,${b64(img)}` } }] }],
+        max_tokens: 400,
+        temperature: 0,
+      });
+      const t = r.response ?? r.choices?.[0]?.message?.content ?? r;
+      const j = typeof t === "object" ? t : parseJson(t);
+      if (typeof j.pass === "boolean") return { pass: j.pass, problems: j.problems || [] };
+    } catch {}
+  }
+  return { pass: false, problems: ["inspection unavailable"], unchecked: true };
+}
+
+async function flux(env, prompt, refs = [], size = 1024, model = env.IMAGE_MODEL) {
+  const form = new FormData();
+  form.append("prompt", prompt);
+  form.append("width", String(size));
+  form.append("height", String(size));
+  refs.slice(0, 4).forEach((b, i) => form.append(`input_image_${i}`, new Blob([b], { type: "image/jpeg" })));
+  const fr = new Response(form);
+  if (model.includes("flux-2-dev")) form.append("steps", "28");
+  form.append("seed", String(Math.floor(Math.random() * 1e9)));
+  const out = await env.AI.run(model, { multipart: { body: fr.body, contentType: fr.headers.get("content-type") } });
+  const bin = atob(out.image);
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+
+const getBytes = async (env, key) => {
+  const o = await env.BOOKS.get(key);
+  return o ? new Uint8Array(await o.arrayBuffer()) : null;
+};
+
+export class BookWorkflow extends WorkflowEntrypoint {
+  async run(event, step) {
+    const { id, email } = event.payload;
+    const env = this.env;
+    const status = (d) => putJson(env, `orders/${id}/status.json`, d);
+    // Rough cost per book (USD), from Cloudflare list prices: FLUX.2 dev page with refs ~0.07, klein 512px ~0.016, text pass ~0.005, vision check ~0.002.
+    const cost = { pages: 0, refs: 0, text: 4, saveAt: null };
+    const saveCost = () =>
+      env.BOOKS.put(`orders/${id}/cost.json`, JSON.stringify({ ...cost, usd: +(cost.pages * 0.072 + cost.refs * 0.016 + cost.text * 0.005).toFixed(3) }));
+    try {
+      const o = await getJson(env, `orders/${id}/order.json`);
+      await status({ status: "generating", step: "Writing the story" });
+      const draft = await step.do("story", RETRY, () => writeStory(env, o));
+      const edited = await step.do("humanize", RETRY, () => humanizeStory(env, draft, o));
+      const planned = await step.do("art-direction", RETRY, () => artDirect(env, edited, o, castFor(o.worry).map((c) => c.key)));
+      const story = await step.do("brief-check", RETRY, () => checkBriefs(env, planned, o));
+
+      await status({ status: "generating", step: "Drawing the characters" });
+      const cast = castFor(o.worry).map((c) => c.key);
+      for (const k of cast) {
+        await step.do(`cast-${k}`, RETRY, async () => {
+          if (await env.BOOKS.head(`cast/${k}.img`)) return false;
+          await env.BOOKS.put(`cast/${k}.img`, await flux(env, castSheetPrompt({ key: k, ...CAST[k] }) + " " + ANATOMY, [], 512, env.REF_MODEL));
+          return true;
+        }).then((made) => { if (made) cost.refs++; });
+      }
+      const look = childLook(o);
+      await step.do("child", RETRY, async () => {
+        const img = await flux(env, `Character reference sheet of the child hero: ${look}. Full body, friendly smile, plain cream background, single character only. ${ANATOMY} ${STYLE}`, [], 512, env.REF_MODEL);
+        await env.BOOKS.put(`orders/${id}/child.img`, img);
+        return true;
+      });
+      cost.refs++;
+
+      const jobs = [
+        { scene: story.coverScene, shot: "warm cover composition with space at the bottom", must: [], chars: cast.slice(0, 3) },
+        ...story.pages.map((pg) => ({
+          scene: pg.scene,
+          setting: pg.setting || "",
+          shot: pg.shot || "",
+          must: (pg.mustShow || []).slice(0, 6),
+          text: pg.text,
+          chars: (pg.characters || []).filter((k) => CAST[k]).slice(0, 3),
+        })),
+      ];
+      const passes = [];
+      for (let i = 0; i < jobs.length; i++) {
+        await status({ status: "generating", step: `Painting page ${i + 1} of ${jobs.length}` });
+        if (i === 4 && passes.slice(1, 4).filter((x) => !x).length >= 2 && env.REVIEW_FLAGGED !== "off") {
+          await status({ status: "generating", step: "Final quality check by our team", review: true, flaggedPages: [1, 2, 3], stoppedEarly: true });
+          await env.BOOKS.put(`review/${id}`, JSON.stringify({ id, title: story.title, flagged: [1, 2, 3], stoppedEarly: true, at: new Date().toISOString() }));
+          await saveCost();
+          return;
+        }
+        const res = await step.do(`page-${i}`, { ...RETRY, timeout: "15 minutes" }, async () => {
+          const j = jobs[i];
+          const refs = [await getBytes(env, `orders/${id}/child.img`)];
+          for (const k of j.chars) refs.push(await getBytes(env, `cast/${k}.img`));
+          const who = j.chars.map((k) => `${CAST[k].name} (${CAST[k].look})`).join("; ");
+          const checklist = [
+            "DEFECT CHECK: no person has MORE than two arms or two hands, and no hand or arm is floating, fused or growing from the wrong place. Arms or hands hidden behind the body or sleeves are fine.",
+            "DEFECT CHECK: no animal or person has extra heads, extra legs, extra tails, or bodies merged together.",
+            "DEFECT CHECK: the child appears at most once (no duplicate copies of the same child).",
+            ...j.chars.map((k) => `PRESENT: a ${CAST[k].species} character is in the picture.`),
+            ...j.must.map((m) => `MATCHES THE TEXT: ${m}.`),
+            "DEFECT CHECK: no readable text, letters or watermark.",
+            ...(j.setting
+              ? [`LOGIC CHECK: everything makes physical sense for the setting "${j.setting}" (no garden path, stones, grass or trees growing inside a room; nothing floating or impossible).`]
+              : []),
+          ];
+          let best = null;
+          let avoid = "";
+          let tries = 0;
+          for (let a = 0; a < Number(env.MAX_ATTEMPTS || 2); a++) {
+            const prompt =
+              `Full-page storybook scene, ${j.shot || "wide shot"}, detailed background (not a character sheet, not a plain backdrop). ` +
+              `${j.setting ? "Setting: " + j.setting + ". Everything in the picture belongs in this setting and makes physical sense. " : ""}${j.scene}. ` +
+              `${j.text ? 'Illustrate exactly this moment from the story: "' + j.text + '" ' : ""}` +
+              `The child hero is ${look}.${who ? " Also in the scene: " + who + "." : ""}` +
+              `${j.must.length ? " The picture must clearly show: " + j.must.join("; ") + "." : ""} ` +
+              `Keep every character exactly as in the reference images. ${ANATOMY}${avoid} ${STYLE}`;
+            tries++;
+            const img = await flux(env, prompt, refs.filter(Boolean));
+            const qa = await inspect(env, img, checklist);
+            if (!best || qa.problems.length < best.qa.problems.length) best = { img, qa, attempt: a + 1 };
+            if (qa.pass) break;
+            avoid = " Fix these problems from the last try: " + qa.problems.slice(0, 4).join("; ") + ".";
+          }
+          const img = best.img;
+          await env.BOOKS.put(`orders/${id}/qa-p${i}.json`, JSON.stringify({ attempt: best.attempt, ...best.qa }));
+          await env.BOOKS.put(`orders/${id}/p${i}.img`, img);
+          return { pass: best.qa.pass, tries };
+        });
+        passes[i] = res.pass;
+        cost.pages += res.tries;
+      }
+
+      await status({ status: "generating", step: "Binding the book" });
+      const pdfKey = await step.do("pdf", RETRY, async () => {
+        const images = [];
+        for (let i = 0; i < jobs.length; i++) images.push(await getBytes(env, `orders/${id}/p${i}.img`));
+        const child = await getBytes(env, `orders/${id}/child.img`);
+        const friends = [];
+        for (const k of cast) friends.push({ name: CAST[k].name, species: CAST[k].species, img: await getBytes(env, `cast/${k}.img`) });
+        const pdf = await buildPdf({ order: o, story, images, child, friends });
+        const key = `books/${id}/${crypto.randomUUID().replace(/-/g, "")}.pdf`;
+        await env.BOOKS.put(key, pdf, { httpMetadata: { contentType: "application/pdf" } });
+        return key;
+      });
+      await saveCost();
+      const flagged = passes.map((p, i) => (p ? null : i)).filter((x) => x !== null);
+      if (flagged.length && env.REVIEW_FLAGGED !== "off") {
+        await status({ status: "generating", step: "Final quality check by our team", review: true, flaggedPages: flagged, pdfKey, title: story.title });
+        await env.BOOKS.put(`review/${id}`, JSON.stringify({ id, title: story.title, flagged, pdfKey, at: new Date().toISOString() }));
+        return;
+      }
+      await status({ status: "ready", pdfKey, title: story.title });
+
+      if (email && env.RESEND_API_KEY && env.EMAIL_FROM && env.SITE_URL) {
+        await step.do("email", RETRY, async () => {
+          const link = `${env.SITE_URL}/order.html?id=${id}`;
+          await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              from: env.EMAIL_FROM,
+              to: email,
+              subject: `Your book is ready: ${story.title}`,
+              html: `<p>Hi!</p><p>${o.childName}'s Brave Buddies book is ready.</p><p><a href="${link}">Open your book</a> to download the PDF.</p><p>Sweet dreams,<br/>Brave Buddies</p>`,
+            }),
+          });
+          return true;
+        });
+      }
+    } catch (e) {
+      await saveCost().catch(() => {});
+      await status({ status: "failed", error: String(e?.message || e).slice(0, 300) });
+      throw e;
+    }
+  }
+}

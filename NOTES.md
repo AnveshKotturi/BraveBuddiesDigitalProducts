@@ -1,0 +1,51 @@
+# Brave Buddies: session notes
+
+Read this first in every new session. Update it at the end of every session.
+
+## What it is
+Personalised bedtime picture book (PDF) for children 3-8. Parent enters name, age, pronouns, one worry, favourite things, look, dedication; pays with Stripe; the book is made in about 10-20 minutes.
+Independent project (not DreamTale). Step 1 = product live. Step 2 = traffic (Reels etc., using Jakeschincariol/instagram-agent-skill + humanizer).
+
+## Where things are
+- Live site: https://brave-buddies.anveshkotturi.workers.dev (Cloudflare Worker `brave-buddies`)
+- Owner review page: /admin.html (needs ADMIN_KEY)
+- Code: C:\Users\anves\Projects\brave-buddies (this folder). Deploy: `npx.cmd wrangler deploy` in cmd (PowerShell blocks npm scripts).
+- Storage: R2 bucket `brave-buddies` (orders/, books/, cast/, review/). Daily cron 03:15 UTC deletes anything older than 30 days.
+- P&L sheet: https://claude.ai/artifact/2wp14P1Hy64EC7nDdGJJwL
+- Old Vercel project `brave-buddies` is unused.
+
+## How a book is made (src/workflow.js)
+1. Story (GLM-5.3 on Workers AI, fallbacks gpt-oss-120b, Llama 4 Scout): 12 pages, toolkit, writing rules from the humanizer.
+2. Humanizer edit pass on the words.
+3. Art director plans each picture from the final words (setting, shot, mustShow, hand roles, characters).
+4. Brief checker compares each plan with its words before anything is paid for.
+5. Cast and child reference pictures (FLUX.2 klein, 512px); pages with FLUX.2 dev + up to 4 references.
+6. Inspector (Llama 4 Scout vision) checks limbs, duplicates, text, setting logic, text match. Max 2 attempts per page; if 2 of pages 1-3 fail the book stops early. Failed books go to the review queue.
+7. 32-page square PDF (8x8in): cover, friends page, title page with child portrait, dedication, 12 spreads (picture left, words right), closing, Brave Toolkit, "more friends" teaser, back cover.
+
+## Prices (src/pricing.js)
+PL 39 zl, EU 9.99 EUR, US 12.99 USD, CA 16.99 CAD, AU 19.99 AUD.
+
+## Rules from Anvesh
+- Use as few tokens as possible. Scripts go through the humanizer.
+- No test runs until the build is finalized and he says go. Log every cost in the P&L.
+- Pictures must match the words exactly and have no AI mistakes.
+- He does the Etsy setup himself (steps given 2026-12-04).
+
+## Waiting on Anvesh
+- DONE 2026-12-05: STRIPE_SECRET_KEY (secret, test mode) and SELLER_INFO (plain variable; wrangler.jsonc has keep_vars so deploys don't wipe it). Optional later: STRIPE_WEBHOOK_SECRET, RESEND_API_KEY + EMAIL_FROM + SITE_URL.
+- No business registered yet: plan is unregistered activity (limit 10,813.50 PLN per quarter in 2026) IF his residence permit allows running a business; check permit, 60-month rule and BNY contract; accountant for VAT on EU sales.
+- Exact Workers AI usage for 2026-12-04 to replace P&L estimates.
+- Go-ahead for the next test (one full book, then FLUX.2 [pro] comparison).
+
+## Log
+- 2026-12-04: Built on Vercel, moved to Cloudflare. 5 test books (~$4.9 est). Added 32-page format, humanizer pass, art director, brief checker, inspector, review queue + admin page, 30-day deletion. Build finalized pending his review; no test of the latest version yet.
+
+## 2026-12-05 (later): Brave Buddies Studio
+- Standalone owner app at /studio (PWA, installable). Same look as the YouTube studio, no 3D office, no animation.
+- Views: Overview (KPIs, decision queue, books being made, activity), Orders, Review (Send it / Hold), Agents, Money, Settings.
+- Data: POST /api/admin/summary (x-admin-key = ADMIN_KEY secret). Reads last 150 orders from R2.
+- Workflow now writes orders/<id>/cost.json (estimated USD: page tries x 0.072 + refs x 0.016 + 4 text passes x 0.005).
+- Deployed version 548b82c3. No paid tests run. Build cost: 0.
+- Next: user's go for one Stripe test purchase + book; log cost in P&L.
+

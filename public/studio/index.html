@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<meta name="theme-color" content="#06080c" />
+<title>Brave Buddies Studio</title>
+<link rel="manifest" href="/studio/manifest.webmanifest" />
+<link rel="icon" href="/studio/icons/icon-192.png" />
+<link rel="apple-touch-icon" href="/studio/icons/icon-192.png" />
+<link rel="stylesheet" href="/studio/studio.css" />
+</head>
+<body>
+<div id="login" class="login">
+  <form id="loginForm" class="panel">
+    <p class="eyebrow">BRAVE BUDDIES STUDIO</p>
+    <h1>Owner sign-in</h1>
+    <label for="key">Owner key</label>
+    <input id="key" type="password" autocomplete="current-password" />
+    <button class="btn">Open studio</button>
+    <p class="muted small" id="loginErr"></p>
+  </form>
+</div>
+
+<div id="app" class="shell" hidden>
+  <aside class="side">
+    <div class="brand"><span class="dot"></span>Brave Buddies<small>Studio</small></div>
+    <nav>
+      <button class="nav-item active" data-view="overview">Overview</button>
+      <button class="nav-item" data-view="orders">Orders</button>
+      <button class="nav-item" data-view="review">Review <span class="count" id="navReview"></span></button>
+      <button class="nav-item" data-view="agents">Agents</button>
+      <button class="nav-item" data-view="money">Money</button>
+      <button class="nav-item" data-view="settings">Settings</button>
+    </nav>
+    <div class="side-foot">
+      <a href="/" target="_blank" rel="noopener">Open the shop ↗</a>
+      <button class="link" id="logout">Sign out</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="top">
+      <div><p class="eyebrow" id="viewEyebrow">OVERVIEW</p><h1 id="viewTitle">How the shop is doing</h1></div>
+      <div class="top-right"><span class="live" id="live">●</span><span class="muted small" id="updated"></span><button class="btn ghost" id="refresh">Refresh</button></div>
+    </header>
+
+    <section class="view" data-view="overview">
+      <div class="kpis" id="kpis"></div>
+      <div class="grid2">
+        <article class="panel"><div class="ph"><p class="eyebrow">DECISION QUEUE</p><h2>Ready for you</h2></div><div id="queue"></div></article>
+        <article class="panel"><div class="ph"><p class="eyebrow">ACTIVE WORK</p><h2>Books being made</h2></div><div id="active"></div></article>
+      </div>
+      <article class="panel"><div class="ph"><p class="eyebrow">INBOX</p><h2>Recent activity</h2></div><div id="activity"></div></article>
+    </section>
+
+    <section class="view" data-view="orders" hidden>
+      <article class="panel"><div class="ph row"><div><p class="eyebrow">ALL ORDERS</p><h2>Every book and its real state</h2></div>
+        <select id="orderFilter"><option value="all">All</option><option value="paid">Paid</option><option value="test">Tests</option><option value="problem">Needs attention</option></select></div>
+        <div class="table" id="orderTable"></div></article>
+    </section>
+
+    <section class="view" data-view="review" hidden>
+      <article class="panel"><div class="ph"><p class="eyebrow">QUALITY GATE</p><h2>Books the inspector held back</h2><p class="muted">Open the book, look at the flagged pages, then send it or hold it (remake or refund in Stripe).</p></div><div id="reviewList"></div></article>
+    </section>
+
+    <section class="view" data-view="agents" hidden>
+      <article class="panel"><div class="ph"><p class="eyebrow">THE LINE</p><h2>Six agents, one order at a time</h2><p class="muted">Every paid order runs through this line on Cloudflare. Counts are from the last 150 orders.</p></div><div class="agents" id="agents"></div></article>
+    </section>
+
+    <section class="view" data-view="money" hidden>
+      <div class="kpis" id="moneyKpis"></div>
+      <article class="panel"><div class="ph"><p class="eyebrow">BY MARKET</p><h2>Revenue per currency</h2></div><div class="table" id="byMarket"></div></article>
+      <article class="panel"><div class="ph"><p class="eyebrow">FULL LEDGER</p><h2>P&amp;L sheet</h2><p class="muted">Tests, build costs and fees live in the sheet. AI cost per book here is an estimate from list prices.</p></div>
+        <a class="btn ghost" href="https://claude.ai/artifact/2wp14P1Hy64EC7nDdGJJwL" target="_blank" rel="noopener">Open the P&amp;L sheet ↗</a></article>
+    </section>
+
+    <section class="view" data-view="settings" hidden>
+      <article class="panel"><div class="ph"><p class="eyebrow">SETUP</p><h2>What the shop is running on</h2></div><div class="checks" id="checks"></div></article>
+      <article class="panel"><div class="ph"><p class="eyebrow">PRICES</p><h2>Per market</h2></div><div class="table" id="prices"></div></article>
+      <article class="panel"><div class="ph"><p class="eyebrow">INSTALL</p><h2>Put the studio on your phone</h2></div>
+        <p class="muted">Android (Chrome): menu ⋮ → Install app. iPhone (Safari): Share → Add to Home Screen. It opens full-screen like the YouTube studio.</p></article>
+    </section>
+  </main>
+</div>
+<script src="/studio/studio.js"></script>
+</body>
+</html>
