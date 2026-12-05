@@ -4,6 +4,7 @@ import { WORRIES } from "./cast.js";
 import { getJson, putJson } from "./store.js";
 export { BookWorkflow } from "./workflow.js";
 import { launch, engineConfig, handleAdmin, rateLimited } from "./admin.js";
+import { handleSocial } from "./social.js";
 
 const json = (d, s = 200) => Response.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
 const newId = () => crypto.randomUUID().replace(/-/g, "");
@@ -56,6 +57,8 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     const p = url.pathname;
+
+    if (p.startsWith("/social/")) return handleSocial(req, env, url);
 
     if (p.startsWith("/api/admin/")) {
       if (rateLimited(req)) return json({ error: "too many requests, wait a minute" }, 429);
