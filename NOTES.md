@@ -78,3 +78,4 @@ PL 39 zl, EU 9.99 EUR, US 12.99 USD, CA 16.99 CAD, AU 19.99 AUD.
 - C. Book check: after all pages, one vision call per page compares it with the bible (hair, skin, glasses, clothes, buddy look). Result in orders/<id>/bookcheck.json; drifting pages join the review queue. Studio shows "Book check: ..." per order.
 - cost.json: + vision calls x 0.002 (bible + book check, about 13-18 per book, ~$0.03).
 - Dry run OK. Next: AI Gateway credits, then Anvesh's go for deploy + one test book.
+- 2026-12-05: deployed e52c773 (consistency build) as 68b53e31-7d6a-4573-a492-f08704edbb17, tag deploy-68b53e31. Not tested; waiting for AI Gateway credits.
