@@ -112,3 +112,9 @@ PL 39 zl, EU 9.99 EUR, US 12.99 USD, CA 16.99 CAD, AU 19.99 AUD.
 - Upload-Post: account on Free plan (2 profiles, 10 uploads/month). Its "Instagram" profile (@dreamtale.store) is blocked as the 3rd profile. Not used.
 - Waiting on Anvesh: link the Instagram account to a Facebook Page, connect it in Make, set MAKE_IG_WEBHOOK secret (the scenario's webhook URL); decide dreamtale.store vs a new Brave Buddies account; AI Gateway credits (~$5) for the demo book (~$1.10).
 - marketing/test/ (test render) is gitignored.
+
+## 2026-12-05 (night): Instagram direct posting (built, not deployed)
+- Anvesh chose the official Instagram API (Instagram Login) over Make/Postiz/Upload-Post. Make scenario no longer needed.
+- Routes (admin key): GET /social/instagram/login (connect once), GET /social/instagram/status, POST /social/instagram/post {name: "v01.mp4" in R2 social/media/, caption} creates a Reel, waits for processing, publishes. POST /social/instagram/publish {container} finishes a slow one.
+- Token in R2 social/instagram-token.json (60 days), daily cron refreshes it when < 20 days left.
+- Needs secrets IG_APP_ID, IG_APP_SECRET (Meta app, Instagram product, redirect URI https://brave-buddies.anveshkotturi.workers.dev/social/instagram/callback). Not tested against the live API.
