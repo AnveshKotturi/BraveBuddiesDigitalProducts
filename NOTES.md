@@ -58,6 +58,6 @@ PL 39 zl, EU 9.99 EUR, US 12.99 USD, CA 16.99 CAD, AU 19.99 AUD.
 - Next: owner's go for deploy + one test book.
 
 ## Git
-- Repo: https://github.com/AnveshKotturi97/buddies-digital-products (private). Local repo set up 2026-12-05, remote `origin` added; not pushed yet (no gh CLI on this PC, empty repo must be created on github.com first).
+- Repo: https://github.com/AnveshKotturi/BraveBuddiesDigitalProducts (private).
 - Tags: v1.0 = FLUX.2 dev pipeline (deployed 548b82c3). v2.0 = GPT Image 2 page pictures (not deployed).
 - Rule: every build and every deploy gets committed and pushed there.
