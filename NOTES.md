@@ -79,3 +79,9 @@ PL 39 zl, EU 9.99 EUR, US 12.99 USD, CA 16.99 CAD, AU 19.99 AUD.
 - cost.json: + vision calls x 0.002 (bible + book check, about 13-18 per book, ~$0.03).
 - Dry run OK. Next: AI Gateway credits, then Anvesh's go for deploy + one test book.
 - 2026-12-05: deployed e52c773 (consistency build) as 68b53e31-7d6a-4573-a492-f08704edbb17, tag deploy-68b53e31. Not tested; waiting for AI Gateway credits.
+
+## 2026-12-05: studio controls (deployed d11133b7-6667-4ac6-b9ab-f53493e7b355, tag deploy-d11133b7)
+- Settings view: System (live version id, page model, Reload dashboard = unregister service worker, clear caches, hard reload), Engine Pause/Resume (config/engine.json; while paused checkout says "We're taking a short break from making books. Please come back in a little while." and paid orders wait in queue/ until Resume), Health (last 5 workflow errors + AI Gateway credits status read from saved errors, no paid call), Keys (Set/Missing, never shows values).
+- Orders table: Retry (new workflow instance <id>-r<time>, paid or test orders only) and Cancel (terminates the running instance). Both ask to confirm.
+- Key editing calls the Cloudflare API (PUT workers/scripts/brave-buddies/secrets) with secret CF_API_TOKEN. Not set yet: Anvesh creates a token with only Account > Workers Scripts > Edit, then runs npx.cmd wrangler secret put CF_API_TOKEN. Values are write-only, never logged or stored in R2. SELLER_INFO is a plain var; replacing it as a secret may be refused by Cloudflare (edit it in the dashboard instead).
+- Admin routes: POST only, ADMIN_KEY required, about 60 requests/min per IP per isolate.
