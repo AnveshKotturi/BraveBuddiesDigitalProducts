@@ -267,6 +267,17 @@ async function flux(env, prompt, refs = [], size = 1024, model = env.IMAGE_MODEL
 
 // Page pictures: OpenAI GPT Image 2 on Workers AI. Up to 16 reference images as data URIs.
 // Docs show the result as an image URL, either top-level "image" or nested "result.image"; base64 / data URI handled too.
+// Estimated USD per picture, from Cloudflare / OpenAI list prices (2026-12). GPT Image 2 also bills each reference picture as input.
+const PAGE_PRICE = (model, quality = "medium") =>
+  model.includes("klein-4b") ? 0.002 : model.includes("klein-9b") ? 0.016 : model.includes("flux-2-dev") ? 0.08 : quality === "low" ? 0.03 : 0.08;
+const isFlux = (model) => model.includes("flux");
+
+// One picture from whichever model this book uses. FLUX.2 takes at most 4 references, GPT Image 2 up to 16.
+async function drawPicture(env, model, prompt, refs, quality = "medium") {
+  if (isFlux(model)) return flux(env, prompt, refs.filter(Boolean).slice(0, 4), 1024, model);
+  return gptImage(env, prompt, refs, model, quality);
+}
+
 async function gptImage(env, prompt, refs = [], model = env.IMAGE_MODEL, quality = "medium") {
   const input = { prompt, size: "1024x1024", quality, output_format: "jpeg" };
   const imgs = refs.filter(Boolean).slice(0, 16).map(dataUri);
@@ -298,10 +309,16 @@ export class BookWorkflow extends WorkflowEntrypoint {
     // Rough cost per book (USD), from Cloudflare list prices: GPT Image 2 medium 1024 page ~0.055 (estimate), klein 512px ~0.016, text pass ~0.005, vision check ~0.002.
     // Place pictures: GPT Image 2 low quality, ~0.02 each (estimate, confirm on the first test).
     const cost = { pages: 0, refs: 0, places: 0, text: 4, vision: 0, saveAt: null };
+    // Test orders can name a cheaper picture model (order.imageModel / order.refModel); paying orders always use IMAGE_MODEL.
+    let pageModel = env.IMAGE_MODEL;
+    let refModel = env.REF_MODEL;
     const saveCost = () =>
-      env.BOOKS.put(`orders/${id}/cost.json`, JSON.stringify({ ...cost, imageModel: env.IMAGE_MODEL, at: new Date().toISOString(), usd: +(cost.pages * 0.055 + cost.refs * 0.016 + cost.places * 0.02 + cost.text * 0.005 + cost.vision * 0.002).toFixed(3) }));
+      env.BOOKS.put(`orders/${id}/cost.json`, JSON.stringify({ ...cost, imageModel: pageModel, refModel, at: new Date().toISOString(), usd: +(cost.pages * PAGE_PRICE(pageModel) + cost.refs * (refModel.includes("klein-4b") ? 0.001 : 0.016) + cost.places * PAGE_PRICE(pageModel, "low") + cost.text * 0.005 + cost.vision * 0.002).toFixed(3) }));
     try {
       const o = await getJson(env, `orders/${id}/order.json`);
+      const okModel = (m) => typeof m === "string" && /^(@cf\/black-forest-labs\/flux-2-|openai\/gpt-image-)/.test(m);
+      if (o.test && okModel(o.imageModel)) pageModel = o.imageModel;
+      if (o.test && okModel(o.refModel) && isFlux(o.refModel)) refModel = o.refModel;
       await status({ status: "generating", step: "Writing the story" });
       const draft = await step.do("story", RETRY, () => writeStory(env, o));
       const edited = await step.do("humanize", RETRY, () => humanizeStory(env, draft, o));
@@ -314,13 +331,13 @@ export class BookWorkflow extends WorkflowEntrypoint {
       for (const k of cast) {
         await step.do(`cast-${k}`, RETRY, async () => {
           if (await env.BOOKS.head(`cast/${k}.img`)) return false;
-          await env.BOOKS.put(`cast/${k}.img`, await flux(env, castSheetPrompt({ key: k, ...CAST[k] }) + " " + ANATOMY, [], 512, env.REF_MODEL));
+          await env.BOOKS.put(`cast/${k}.img`, await flux(env, castSheetPrompt({ key: k, ...CAST[k] }) + " " + ANATOMY, [], 512, refModel));
           return true;
         }).then((made) => { if (made) cost.refs++; });
       }
       const look = childLook(o);
       await step.do("child", RETRY, async () => {
-        const img = await flux(env, `Character reference sheet of the child hero: ${look}. Full body, friendly smile, plain cream background, single character only. ${ANATOMY} ${STYLE}`, [], 512, env.REF_MODEL);
+        const img = await flux(env, `Character reference sheet of the child hero: ${look}. Full body, friendly smile, plain cream background, single character only. ${ANATOMY} ${STYLE}`, [], 512, refModel);
         await env.BOOKS.put(`orders/${id}/child.img`, img);
         return true;
       });
@@ -362,7 +379,7 @@ export class BookWorkflow extends WorkflowEntrypoint {
             `Empty establishing shot of a storybook location, wide view showing the whole layout, no people and no animals: ${pl.name}. ` +
             `${pl.layout ? "Layout: " + pl.layout + ". " : ""}${pl.props ? "Props: " + pl.props + ". " : ""}${pl.light ? "Light: " + pl.light + ". " : ""}` +
             `Everything physically belongs in this place. No text or letters. ${STYLE}`;
-          await env.BOOKS.put(key, await gptImage(env, prompt, [], env.IMAGE_MODEL, "low"));
+          await env.BOOKS.put(key, await drawPicture(env, pageModel, prompt, [], "low"));
           return true;
         });
         if (made) cost.places++;
@@ -398,24 +415,17 @@ export class BookWorkflow extends WorkflowEntrypoint {
         const res = await step.do(`page-${i}`, { ...RETRY, timeout: "15 minutes" }, async () => {
           const j = jobs[i];
           // References are numbered and each gets one job, so the model copies people from people and backgrounds from backgrounds.
-          const refs = [await getBytes(env, `orders/${id}/child.img`)];
-          const roles = [`picture 1 = ${o.childName}, the child hero (copy face, hair, skin and clothes)`];
-          for (const k of j.chars) {
-            refs.push(await getBytes(env, `cast/${k}.img`));
-            roles.push(`picture ${refs.length} = ${CAST[k].name} the ${CAST[k].species} (copy exactly)`);
-          }
+          // In priority order: child, place, buddies, earlier page. FLUX.2 keeps the first 4, GPT Image 2 up to 16.
+          const cand = [{ img: await getBytes(env, `orders/${id}/child.img`), role: `${o.childName}, the child hero (copy face, hair, skin and clothes)` }];
           const plate = j.placeId && plates[j.placeId] ? await getBytes(env, plates[j.placeId]) : null;
-          if (plate) {
-            refs.push(plate);
-            roles.push(`picture ${refs.length} = the place itself: copy its walls, layout, furniture, landmarks, colours and props; ignore its camera angle`);
-          }
+          if (plate) cand.push({ img: plate, role: "the place itself: copy its walls, layout, furniture, landmarks, colours and props; ignore its camera angle" });
+          for (const k of j.chars) cand.push({ img: await getBytes(env, `cast/${k}.img`), role: `${CAST[k].name} the ${CAST[k].species} (copy exactly)` });
           const anchorPage = j.placeId ? anchors[j.placeId] : undefined;
           const anchor = anchorPage !== undefined ? await getBytes(env, `orders/${id}/p${anchorPage}.img`) : null;
-          if (anchor) {
-            refs.push(anchor);
-            roles.push(`picture ${refs.length} = an earlier page in this same place: match its background, props, colours and art style only; ignore the characters, their poses and the camera angle`);
-          }
-          const refText = `Reference pictures, in order: ${roles.join("; ")}. `;
+          if (anchor) cand.push({ img: anchor, role: "an earlier page in this same place: match its background, props, colours and art style only; ignore the characters, their poses and the camera angle" });
+          const used = cand.filter((c) => c.img).slice(0, isFlux(pageModel) ? 4 : 16);
+          const refs = used.map((c) => c.img);
+          const refText = `Reference pictures, in order: ${used.map((c, n) => `picture ${n + 1} = ${c.role}`).join("; ")}. `;
           const who = j.chars.map((k) => `${CAST[k].name} (${CAST[k].look})${buddyLit(k)}`).join("; ");
           const placeText =
             (j.place
@@ -447,7 +457,7 @@ export class BookWorkflow extends WorkflowEntrypoint {
               `${j.must.length ? " The picture must clearly show: " + j.must.join("; ") + "." : ""} ` +
               `${refText}Keep every character exactly as in the reference images. ${ANATOMY}${avoid} ${STYLE}`;
             tries++;
-            const img = await gptImage(env, prompt, refs);
+            const img = await drawPicture(env, pageModel, prompt, refs);
             const qa = await inspect(env, img, checklist);
             if (!best || qa.problems.length < best.qa.problems.length) best = { img, qa, attempt: a + 1 };
             if (qa.pass) break;
