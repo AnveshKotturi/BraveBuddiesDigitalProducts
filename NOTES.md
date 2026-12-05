@@ -70,3 +70,11 @@ PL 39 zl, EU 9.99 EUR, US 12.99 USD, CA 16.99 CAD, AU 19.99 AUD.
 - Cost estimate: $0.036 (4 text passes + 1 klein ref). No GPT Image 2 charge.
 - Next: Anvesh adds AI Gateway unified billing credits on the Cloudflare dashboard, then one re-run on his go.
 - Studio fix (deploy 4a8dfd11): summary now lists any order id (the old regex only took 32-hex ids, so direct test orders were hidden); cost.json written after refs and after every page (live cost, with imageModel); rows show AI cost, page tries, model; header shows page model + update time with seconds; refresh every 30s and when the tab is shown; service worker v2 fetches /studio files with no-store and reloads the page when a new version takes over.
+
+## 2026-12-05: consistency build (not deployed, not tested)
+- Checked GitHub/skills for each agent (anthropics/skills, cloudflare/skills, instagram-agent-skill, humanizer, picture-book skills). Anvesh chose "build all three, no install": no skill installed.
+- A. Character bible: vision model writes a literal description of each reference picture (buddies cached in R2 at cast/<key>.desc.txt, child per order). Text goes into every page prompt.
+- B. Scene bible: art director now returns `places` (layout, props, light) and each page names its `place`; pages set in the same place reuse the same description.
+- C. Book check: after all pages, one vision call per page compares it with the bible (hair, skin, glasses, clothes, buddy look). Result in orders/<id>/bookcheck.json; drifting pages join the review queue. Studio shows "Book check: ..." per order.
+- cost.json: + vision calls x 0.002 (bible + book check, about 13-18 per book, ~$0.03).
+- Dry run OK. Next: AI Gateway credits, then Anvesh's go for deploy + one test book.

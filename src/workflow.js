@@ -94,7 +94,9 @@ async function artDirect(env, story, o, castKeys) {
     "Do not add anything the words don't mention except natural background for the setting. Things inside a room stay plausible for that room; " +
     "Grandpa Willow is a tree and can only be outdoors or seen through a window. " +
     `The child is ${o.childName}, age ${o.age}. Buddy keys: ${castText}. ` +
-    'Return JSON: {"pages": [{"setting": string, "shot": string, "scene": string (one or two sentences), ' +
+    "First write a scene bible: every place used on more than one page gets ONE fixed description (layout and where things stand, key furniture or landmarks, colours, light and time of day) that every page set there must reuse exactly. " +
+    'Return JSON: {"places": [{"id": short slug, "name": string, "layout": string, "props": string, "light": string}], ' +
+    '"pages": [{"place": place id or "", "setting": string, "shot": string, "scene": string (one or two sentences), ' +
     '"mustShow": [3-6 short strings, each one visible detail with its position], "characters": [buddy keys visible]}]} with exactly ' +
     story.pages.length + " items, in order.\n\n" +
     story.pages.map((p, i) => `Page ${i + 1}: ${p.text}`).join("\n");
@@ -104,7 +106,7 @@ async function artDirect(env, story, o, castKeys) {
       const t = r.response ?? r.choices?.[0]?.message?.content ?? r;
       const j = typeof t === "object" ? t : parseJson(t);
       if (Array.isArray(j.pages) && j.pages.length === story.pages.length) {
-        return { ...story, pages: story.pages.map((p, i) => ({ ...p, ...j.pages[i], text: p.text })) };
+        return { ...story, places: Array.isArray(j.places) ? j.places : [], pages: story.pages.map((p, i) => ({ ...p, ...j.pages[i], text: p.text })) };
       }
     } catch {}
   }
@@ -175,6 +177,36 @@ const b64 = (u) => {
 const mimeOf = (u) => (u[0] === 0x89 && u[1] === 0x50 ? "image/png" : "image/jpeg");
 const dataUri = (u) => `data:${mimeOf(u)};base64,${b64(u)}`;
 
+// One vision call that must answer JSON; returns the parsed object or null.
+async function askVision(env, ask, img, max_tokens = 400) {
+  for (const model of env.VISION_MODEL.split(",").map((m) => m.trim())) {
+    try {
+      const r = await env.AI.run(model, {
+        messages: [{ role: "user", content: [{ type: "text", text: ask }, { type: "image_url", image_url: { url: dataUri(img) } }] }],
+        max_tokens,
+        temperature: 0,
+      });
+      const t = r.response ?? r.choices?.[0]?.message?.content ?? r;
+      const j = typeof t === "object" ? t : parseJson(t);
+      if (j && typeof j === "object") return j;
+    } catch {}
+  }
+  return null;
+}
+
+// Character bible: a literal description of what a reference picture actually shows, reused in every page prompt.
+async function describeRef(env, img, who) {
+  const j = await askVision(
+    env,
+    `This is the reference picture for ${who} in a children's picture book. Describe exactly what is visible so an illustrator can redraw them identically: ` +
+      "body shape and size, exact colours of skin, fur or feathers, hair or ears, eyes, every piece of clothing or accessory with its colour, and any markings. " +
+      'Literal facts only, no story, no style words, max 70 words. Reply with JSON only: {"description": string}.',
+    img,
+    300
+  );
+  return typeof j?.description === "string" ? j.description.trim().slice(0, 600) : "";
+}
+
 // Vision check of one finished picture. Returns { pass, problems: [] }.
 async function inspect(env, img, checklist) {
   const ask =
@@ -243,9 +275,9 @@ export class BookWorkflow extends WorkflowEntrypoint {
     const env = this.env;
     const status = (d) => putJson(env, `orders/${id}/status.json`, d);
     // Rough cost per book (USD), from Cloudflare list prices: GPT Image 2 medium 1024 page ~0.055 (estimate), klein 512px ~0.016, text pass ~0.005, vision check ~0.002.
-    const cost = { pages: 0, refs: 0, text: 4, saveAt: null };
+    const cost = { pages: 0, refs: 0, text: 4, vision: 0, saveAt: null };
     const saveCost = () =>
-      env.BOOKS.put(`orders/${id}/cost.json`, JSON.stringify({ ...cost, imageModel: env.IMAGE_MODEL, at: new Date().toISOString(), usd: +(cost.pages * 0.055 + cost.refs * 0.016 + cost.text * 0.005).toFixed(3) }));
+      env.BOOKS.put(`orders/${id}/cost.json`, JSON.stringify({ ...cost, imageModel: env.IMAGE_MODEL, at: new Date().toISOString(), usd: +(cost.pages * 0.055 + cost.refs * 0.016 + cost.text * 0.005 + cost.vision * 0.002).toFixed(3) }));
     try {
       const o = await getJson(env, `orders/${id}/order.json`);
       await status({ status: "generating", step: "Writing the story" });
@@ -270,6 +302,26 @@ export class BookWorkflow extends WorkflowEntrypoint {
         return true;
       });
       cost.refs++;
+
+      // Character bible (A): literal descriptions of the reference pictures. Buddies are cached in R2 for good, the child per order.
+      const bible = await step.do("character-bible", RETRY, async () => {
+        const out = { buddies: {}, child: "", made: 0 };
+        for (const k of cast) {
+          const key = `cast/${k}.desc.txt`;
+          const have = await env.BOOKS.get(key);
+          if (have) { out.buddies[k] = await have.text(); continue; }
+          const d = await describeRef(env, await getBytes(env, `cast/${k}.img`), `${CAST[k].name} the ${CAST[k].species}`);
+          out.made++;
+          if (d) { await env.BOOKS.put(key, d); out.buddies[k] = d; }
+        }
+        out.child = await describeRef(env, await getBytes(env, `orders/${id}/child.img`), `the child hero, ${o.childName}`);
+        out.made++;
+        return out;
+      });
+      cost.vision += bible.made;
+      const childLit = bible.child ? ` Exactly as in reference picture 1: ${bible.child}` : "";
+      const buddyLit = (k) => (bible.buddies[k] ? ` [${bible.buddies[k]}]` : "");
+      const places = Object.fromEntries((story.places || []).filter((x) => x && x.id).map((x) => [x.id, x]));
       await saveCost();
 
       const jobs = [
@@ -277,6 +329,7 @@ export class BookWorkflow extends WorkflowEntrypoint {
         ...story.pages.map((pg) => ({
           scene: pg.scene,
           setting: pg.setting || "",
+          place: places[pg.place] || null,
           shot: pg.shot || "",
           must: (pg.mustShow || []).slice(0, 6),
           text: pg.text,
@@ -296,7 +349,10 @@ export class BookWorkflow extends WorkflowEntrypoint {
           const j = jobs[i];
           const refs = [await getBytes(env, `orders/${id}/child.img`)];
           for (const k of j.chars) refs.push(await getBytes(env, `cast/${k}.img`));
-          const who = j.chars.map((k) => `${CAST[k].name} (${CAST[k].look})`).join("; ");
+          const who = j.chars.map((k) => `${CAST[k].name} (${CAST[k].look})${buddyLit(k)}`).join("; ");
+          const placeText = j.place
+            ? `This place appears on other pages too; draw it the same every time: ${j.place.name}. Layout: ${j.place.layout}. Props: ${j.place.props}. Light: ${j.place.light}. `
+            : "";
           const checklist = [
             "DEFECT CHECK: no person has MORE than two arms or two hands, and no hand or arm is floating, fused or growing from the wrong place. Arms or hands hidden behind the body or sleeves are fine.",
             "DEFECT CHECK: no animal or person has extra heads, extra legs, extra tails, or bodies merged together.",
@@ -314,9 +370,9 @@ export class BookWorkflow extends WorkflowEntrypoint {
           for (let a = 0; a < Number(env.MAX_ATTEMPTS || 2); a++) {
             const prompt =
               `Full-page storybook scene, ${j.shot || "wide shot"}, detailed background (not a character sheet, not a plain backdrop). ` +
-              `${j.setting ? "Setting: " + j.setting + ". Everything in the picture belongs in this setting and makes physical sense. " : ""}${j.scene}. ` +
+              `${j.setting ? "Setting: " + j.setting + ". Everything in the picture belongs in this setting and makes physical sense. " : ""}${placeText}${j.scene}. ` +
               `${j.text ? 'Illustrate exactly this moment from the story: "' + j.text + '" ' : ""}` +
-              `The child hero is ${look}.${who ? " Also in the scene: " + who + "." : ""}` +
+              `The child hero is ${look}.${childLit}${who ? " Also in the scene: " + who + "." : ""}` +
               `${j.must.length ? " The picture must clearly show: " + j.must.join("; ") + "." : ""} ` +
               `Keep every character exactly as in the reference images. ${ANATOMY}${avoid} ${STYLE}`;
             tries++;
@@ -336,6 +392,35 @@ export class BookWorkflow extends WorkflowEntrypoint {
         await saveCost(); // live cost for the studio dashboard
       }
 
+      // Whole-book consistency check (C): every page against the character bible. Drifting pages go to the review queue.
+      await status({ status: "generating", step: "Checking the whole book" });
+      const drift = await step.do("book-check", RETRY, async () => {
+        const out = [];
+        let calls = 0;
+        for (let i = 0; i < jobs.length; i++) {
+          const img = await getBytes(env, `orders/${id}/p${i}.img`);
+          if (!img) continue;
+          const items = [
+            `The child hero looks like this on every page: ${look}.${bible.child ? " " + bible.child : ""} Check hair colour and style, skin tone, glasses or none, and clothes.`,
+            ...jobs[i].chars.filter((k) => bible.buddies[k]).map((k) => `${CAST[k].name} the ${CAST[k].species}, if visible, looks like: ${bible.buddies[k]}`),
+          ];
+          const j = await askVision(
+            env,
+            "You check that characters look the same on every page of a picture book. Compare the picture with these descriptions and report only clear differences " +
+              "(wrong hair colour or style, different skin tone, glasses added or missing, different clothes or colours, a buddy with a different colour or species). " +
+              'Ignore pose, angle, lighting and small details. Reply with JSON only: {"same": boolean, "differences": [short strings]}.\n' +
+              items.map((x, n) => `${n + 1}. ${x}`).join("\n"),
+            img
+          );
+          calls++;
+          if (j && j.same === false) out.push({ page: i, differences: (j.differences || []).slice(0, 4) });
+        }
+        await env.BOOKS.put(`orders/${id}/bookcheck.json`, JSON.stringify({ calls, drift: out, at: new Date().toISOString() }));
+        return { calls, drift: out };
+      });
+      cost.vision += drift.calls;
+      await saveCost();
+
       await status({ status: "generating", step: "Binding the book" });
       const pdfKey = await step.do("pdf", RETRY, async () => {
         const images = [];
@@ -349,10 +434,10 @@ export class BookWorkflow extends WorkflowEntrypoint {
         return key;
       });
       await saveCost();
-      const flagged = passes.map((p, i) => (p ? null : i)).filter((x) => x !== null);
+      const flagged = [...new Set([...passes.map((p, i) => (p ? null : i)).filter((x) => x !== null), ...drift.drift.map((d) => d.page)])].sort((a, b) => a - b);
       if (flagged.length && env.REVIEW_FLAGGED !== "off") {
         await status({ status: "generating", step: "Final quality check by our team", review: true, flaggedPages: flagged, pdfKey, title: story.title });
-        await env.BOOKS.put(`review/${id}`, JSON.stringify({ id, title: story.title, flagged, pdfKey, at: new Date().toISOString() }));
+        await env.BOOKS.put(`review/${id}`, JSON.stringify({ id, title: story.title, flagged, drift: drift.drift, pdfKey, at: new Date().toISOString() }));
         return;
       }
       await status({ status: "ready", pdfKey, title: story.title });

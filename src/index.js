@@ -149,10 +149,11 @@ export default {
       const recent = [...ids.entries()].sort((a, b) => b[1] - a[1]).slice(0, 150);
       const orders = await Promise.all(
         recent.map(async ([id, at]) => {
-          const [o, st, c] = await Promise.all([
+          const [o, st, c, bc] = await Promise.all([
             getJson(env, `orders/${id}/order.json`),
             getJson(env, `orders/${id}/status.json`),
             getJson(env, `orders/${id}/cost.json`),
+            getJson(env, `orders/${id}/bookcheck.json`),
           ]);
           return {
             id,
@@ -175,6 +176,7 @@ export default {
             pageTries: c?.pages ?? null,
             imageModel: c?.imageModel || null,
             costAt: c?.at || null,
+            bookCheck: bc ? { calls: bc.calls, driftPages: (bc.drift || []).map((d) => d.page) } : null,
           };
         })
       );
