@@ -91,6 +91,10 @@ PL 39 zl, EU 9.99 EUR, US 12.99 USD, CA 16.99 CAD, AU 19.99 AUD.
 - cost.json: + places x 0.02 (estimate). Extra reference images also add input cost per page; real number after the first test.
 - Mock dry run (no network): plates made, refs labelled, anchors used, brief checker's wrong place ignored. Branch claude/project-thread-yv227r.
 - Next: Anvesh's go for deploy + one test book (needs AI Gateway credits).
+- Deployed by Anvesh (Claude Code auto mode refuses wrangler deploy and workflow triggers, even with his go): version d6015d3c, tag deploy-d6015d3c. Also put src/social.js routes live.
+- Test book testmaya20261205b (started by Anvesh): failed at the first place picture, "AiGatewayError 2021: Insufficient unified billing credits", although he thought credits were added. Cost $0.046 (estimate), logged in the P&L.
+- Dashboard cleanup (his go): the 7 old test orders (3 FLUX v1 books, 1 held, 2 failed, 1 stuck) moved to R2 archive/ (order, status, cost, qa, bookcheck, review JSON kept); their pictures and PDFs deleted (115 objects). Cast pictures kept.
+- Next: check AI Gateway credits on the Cloudflare dashboard (AI > AI Gateway > unified billing), then re-run testmaya20261205b (Anvesh runs the trigger).
 
 ## 2026-12-05: studio controls (deployed d11133b7-6667-4ac6-b9ab-f53493e7b355, tag deploy-d11133b7)
 - Settings view: System (live version id, page model, Reload dashboard = unregister service worker, clear caches, hard reload), Engine Pause/Resume (config/engine.json; while paused checkout says "We're taking a short break from making books. Please come back in a little while." and paid orders wait in queue/ until Resume), Health (last 5 workflow errors + AI Gateway credits status read from saved errors, no paid call), Keys (Set/Missing, never shows values).
