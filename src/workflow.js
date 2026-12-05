@@ -198,6 +198,19 @@ const b64 = (u) => {
 const mimeOf = (u) => (u[0] === 0x89 && u[1] === 0x50 ? "image/png" : "image/jpeg");
 const dataUri = (u) => `data:${mimeOf(u)};base64,${b64(u)}`;
 
+// One text call that must answer JSON; returns the parsed object or null.
+async function askText(env, ask, max_tokens = 800) {
+  for (const model of env.TEXT_MODEL.split(",").map((m) => m.trim())) {
+    try {
+      const r = await env.AI.run(model, { messages: [{ role: "user", content: ask }], max_tokens, temperature: 0, response_format: { type: "json_object" } });
+      const t = r.response ?? r.choices?.[0]?.message?.content ?? r;
+      const j = typeof t === "object" ? t : parseJson(t);
+      if (j && typeof j === "object") return j;
+    } catch {}
+  }
+  return null;
+}
+
 // One vision call that must answer JSON; returns the parsed object or null.
 async function askVision(env, ask, img, max_tokens = 400) {
   for (const model of env.VISION_MODEL.split(",").map((m) => m.trim())) {
@@ -508,6 +521,51 @@ export class BookWorkflow extends WorkflowEntrypoint {
       cost.vision += drift.calls;
       await saveCost();
 
+      // Final release review (D): last gate before anything reaches the owner or the customer.
+      // 1) each picture against its own page text; 2) the whole book against the order and any customer notes/replies.
+      await status({ status: "generating", step: "Final release review" });
+      const release = await step.do("release-review", RETRY, async () => {
+        const pages = [];
+        let calls = 0;
+        for (let i = 0; i < jobs.length; i++) {
+          const img = await getBytes(env, `orders/${id}/p${i}.img`);
+          const text = i === 0 ? story.title : story.pages[i - 1]?.text;
+          if (!img || !text) continue;
+          const j = await askVision(
+            env,
+            "You are the final reviewer of a children's picture book. Read the words printed on this page and look at its picture. " +
+              "Does the picture clearly show what the words describe (who is there, where they are, what they are doing, the time of day)? " +
+              "Also check it is safe and gentle for a child aged 3 to 8: nothing frightening, violent or inappropriate, no brand logos, no text. " +
+              'Report only problems you are sure of. Reply with JSON only: {"matches": boolean, "safe": boolean, "problems": [short strings]}.\n\nWords on this page: ' + text,
+            img
+          );
+          calls++;
+          if (j && (j.matches === false || j.safe === false)) pages.push({ page: i, problems: (j.problems || []).slice(0, 4) });
+        }
+        const notesObj = await env.BOOKS.get(`orders/${id}/customer-notes.json`);
+        const notes = notesObj ? await notesObj.json().catch(() => []) : [];
+        const brief = {
+          childName: o.childName, age: o.age, pronoun: o.pronoun, worry: o.worry, favourites: o.favourites, appearance: o.appearance,
+          dedication: o.dedication, customerNotes: Array.isArray(notes) ? notes.slice(-10) : [],
+        };
+        const book = { title: story.title, pages: story.pages.map((p) => p.text), closingLine: story.closingLine, toolkit: story.toolkit };
+        const t = await askText(
+          env,
+          "You are the final reviewer before a personalised children's book is sent to the customer. Compare the finished book with what the customer asked for. " +
+            "Check: the child's name, age and pronoun are right everywhere; the story is about the requested worry and helps with it gently; the favourite things appear; " +
+            "every request in the customer notes/replies is honoured; nothing is frightening, unsafe, shaming or unsuitable for a 3 to 8 year old; no brand names; no personal data beyond what the customer gave; " +
+            "the text reads warm and natural, like a real author, not robotic or repetitive; the pages follow on logically. " +
+            'Report only problems you are sure of. Reply with JSON only: {"approved": boolean, "problems": [short strings]}.\n\nCUSTOMER REQUEST: ' +
+            JSON.stringify(brief) + "\n\nFINISHED BOOK: " + JSON.stringify(book),
+          900
+        );
+        const result = { calls, pages, order: t ? { approved: t.approved !== false, problems: (t.problems || []).slice(0, 8) } : { approved: false, problems: ["reviewer did not answer"] }, at: new Date().toISOString() };
+        await env.BOOKS.put(`orders/${id}/release-review.json`, JSON.stringify(result));
+        return result;
+      });
+      cost.vision += release.calls;
+      await saveCost();
+
       await status({ status: "generating", step: "Binding the book" });
       const pdfKey = await step.do("pdf", RETRY, async () => {
         const images = [];
@@ -521,10 +579,11 @@ export class BookWorkflow extends WorkflowEntrypoint {
         return key;
       });
       await saveCost();
-      const flagged = [...new Set([...passes.map((p, i) => (p ? null : i)).filter((x) => x !== null), ...drift.drift.map((d) => d.page)])].sort((a, b) => a - b);
-      if (flagged.length && env.REVIEW_FLAGGED !== "off") {
+      const flagged = [...new Set([...passes.map((p, i) => (p ? null : i)).filter((x) => x !== null), ...drift.drift.map((d) => d.page), ...release.pages.map((d) => d.page)])].sort((a, b) => a - b);
+      // The release review always holds a book it doesn't approve, whatever REVIEW_FLAGGED says.
+      if (!release.order.approved || release.pages.length || (flagged.length && env.REVIEW_FLAGGED !== "off")) {
         await status({ status: "generating", step: "Final quality check by our team", review: true, flaggedPages: flagged, pdfKey, title: story.title });
-        await env.BOOKS.put(`review/${id}`, JSON.stringify({ id, title: story.title, flagged, drift: drift.drift, pdfKey, at: new Date().toISOString() }));
+        await env.BOOKS.put(`review/${id}`, JSON.stringify({ id, title: story.title, flagged, drift: drift.drift, release, pdfKey, at: new Date().toISOString() }));
         return;
       }
       await status({ status: "ready", pdfKey, title: story.title });
