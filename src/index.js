@@ -3,6 +3,7 @@ import { MARKETS, marketForCountry } from "./pricing.js";
 import { WORRIES } from "./cast.js";
 import { getJson, putJson } from "./store.js";
 export { BookWorkflow } from "./workflow.js";
+import { launch, engineConfig, handleAdmin, rateLimited } from "./admin.js";
 
 const json = (d, s = 200) => Response.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
 const newId = () => crypto.randomUUID().replace(/-/g, "");
@@ -23,9 +24,8 @@ async function stripeApi(env, path, params, method = "POST") {
 async function startBook(env, id, email) {
   const st = await getJson(env, `orders/${id}/status.json`);
   if (st && st.status !== "awaiting_payment") return;
-  await putJson(env, `orders/${id}/status.json`, { status: "generating", step: "Starting" });
   try {
-    await env.BOOK.create({ id, params: { id, email: email || null } });
+    await launch(env, id, email);
   } catch {}
 }
 
@@ -57,6 +57,14 @@ export default {
     const url = new URL(req.url);
     const p = url.pathname;
 
+    if (p.startsWith("/api/admin/")) {
+      if (rateLimited(req)) return json({ error: "too many requests, wait a minute" }, 429);
+      if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
+      if (!env.ADMIN_KEY || req.headers.get("x-admin-key") !== env.ADMIN_KEY) return new Response("forbidden", { status: 403 });
+      const r = await handleAdmin(p, req.clone(), env);
+      if (r) return r;
+    }
+
     if (p === "/api/config") {
       return json({
         market: marketForCountry(req.cf?.country),
@@ -69,6 +77,7 @@ export default {
 
     if (p === "/api/checkout" && req.method === "POST") {
       if (!env.STRIPE_SECRET_KEY) return json({ error: "Orders open very soon. Please check back shortly." }, 503);
+      if ((await engineConfig(env)).paused) return json({ error: "We're taking a short break from making books. Please come back in a little while." }, 503);
       const v = validateOrder(await req.json().catch(() => ({})));
       if (!v.ok) return json({ error: v.error }, 400);
       const id = newId();
@@ -176,6 +185,7 @@ export default {
             pageTries: c?.pages ?? null,
             imageModel: c?.imageModel || null,
             costAt: c?.at || null,
+            error: st?.error || null,
             bookCheck: bc ? { calls: bc.calls, driftPages: (bc.drift || []).map((d) => d.page) } : null,
           };
         })
