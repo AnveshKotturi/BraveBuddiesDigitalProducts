@@ -80,6 +80,18 @@ PL 39 zl, EU 9.99 EUR, US 12.99 USD, CA 16.99 CAD, AU 19.99 AUD.
 - Dry run OK. Next: AI Gateway credits, then Anvesh's go for deploy + one test book.
 - 2026-12-05: deployed e52c773 (consistency build) as 68b53e31-7d6a-4573-a492-f08704edbb17, tag deploy-68b53e31. Not tested; waiting for AI Gateway credits.
 
+## 2026-12-05 (evening): scene consistency build (not deployed, not tested)
+- Problem: characters and text match OK, but places, props and light drifted between pages (scene bible was words only).
+- No installed skill helps here (checked everything installed 2026-12-05); built in src/workflow.js only.
+- Place pictures: one empty background per place used on 2+ pages (max 5), GPT Image 2 quality low, orders/<id>/place-<slug>.img, passed as a reference to every page set there.
+- Anchor page: the first page in a place that passes inspection also goes in as a background reference for later pages there.
+- References are numbered with one job each in the prompt (child, buddies, place = layout only, earlier page = background only).
+- Art director also returns recurring `props` (fixed look) and a `time` of day per page; the brief checker can no longer change place/time/props. If no places come back, pages are grouped by setting text.
+- Inspector adds a SAME PLACE item; book check also compares the background and props.
+- cost.json: + places x 0.02 (estimate). Extra reference images also add input cost per page; real number after the first test.
+- Mock dry run (no network): plates made, refs labelled, anchors used, brief checker's wrong place ignored. Branch claude/project-thread-yv227r.
+- Next: Anvesh's go for deploy + one test book (needs AI Gateway credits).
+
 ## 2026-12-05: studio controls (deployed d11133b7-6667-4ac6-b9ab-f53493e7b355, tag deploy-d11133b7)
 - Settings view: System (live version id, page model, Reload dashboard = unregister service worker, clear caches, hard reload), Engine Pause/Resume (config/engine.json; while paused checkout says "We're taking a short break from making books. Please come back in a little while." and paid orders wait in queue/ until Resume), Health (last 5 workflow errors + AI Gateway credits status read from saved errors, no paid call), Keys (Set/Missing, never shows values).
 - Orders table: Retry (new workflow instance <id>-r<time>, paid or test orders only) and Cancel (terminates the running instance). Both ask to confirm.
