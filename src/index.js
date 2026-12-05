@@ -243,7 +243,7 @@ export default {
 
     if (p === "/studio" || p === "/studio/") return env.ASSETS.fetch(new Request(new URL("/studio/index.html", url), req));
 
-    const b = p.match(/^\/book\/(books\/[a-f0-9]{32}\/[a-f0-9]{32}\.pdf)$/);
+    const b = p.match(/^\/book\/(books\/[a-z0-9-]{6,64}\/[a-f0-9]{32}\.pdf)$/);
     if (b) {
       const o = await env.BOOKS.get(b[1]);
       if (!o) return new Response("Not found", { status: 404 });
@@ -252,6 +252,6 @@ export default {
       });
     }
 
-    return env.ASSETS.fetch(req);
+    return env.ASSETS ? env.ASSETS.fetch(req) : new Response("Not found", { status: 404 });
   },
 };
