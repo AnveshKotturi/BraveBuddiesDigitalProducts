@@ -122,7 +122,7 @@ async function checkBriefs(env, story, o) {
     "You check illustration briefs for a children's picture book before any picture is drawn. For each page, compare the brief with the words. " +
     "Fix the brief so that: the child's two hands each have one clear job (or rest naturally) and no more than two things are held; every visible thing in the words (objects, where they are, actions, hands, light, colours, expressions, who is present) is in mustShow; " +
     "nothing in the brief contradicts or goes beyond the words; the setting is physically plausible (no outdoor things growing indoors; Grandpa Willow is a tree, outdoors only or seen through a window); " +
-    "only buddies the words mention are in characters. Keep good briefs unchanged. " +
+    "only buddies the words mention are in characters. Read the pages in order and keep them logically continuous: what changed on one page stays changed on the next (a lamp switched on stays on, a toy put down stays where it was, a friend who left is not there), time only moves forward, and nobody is in two places at once. Keep good briefs unchanged. " +
     'Return JSON {"pages": [{"setting", "shot", "scene", "mustShow": [3-6 strings], "characters": [keys]}]} with exactly ' + story.pages.length + " items.\n\n" +
     story.pages
       .map((p, i) => `Page ${i + 1} WORDS: ${p.text}\nBRIEF: ${JSON.stringify({ setting: p.setting, shot: p.shot, scene: p.scene, mustShow: p.mustShow, characters: p.characters })}`)
@@ -377,7 +377,7 @@ export class BookWorkflow extends WorkflowEntrypoint {
           if (await env.BOOKS.head(key)) return false;
           const prompt =
             `Empty establishing shot of a storybook location, wide view showing the whole layout, no people and no animals: ${pl.name}. ` +
-            `${pl.layout ? "Layout: " + pl.layout + ". " : ""}${pl.props ? "Props: " + pl.props + ". " : ""}${pl.light ? "Light: " + pl.light + ". " : ""}` +
+            `${pl.layout ? "Layout: " + pl.layout + ". " : ""}${pl.props ? "Props: " + pl.props + ". " : ""}Soft, even, neutral light; any window shows a plain pale sky (each page adds its own time of day). ` +
             `Everything physically belongs in this place. No text or letters. ${STYLE}`;
           await env.BOOKS.put(key, await drawPicture(env, pageModel, prompt, [], "low"));
           return true;
@@ -418,7 +418,7 @@ export class BookWorkflow extends WorkflowEntrypoint {
           // In priority order: child, place, buddies, earlier page. FLUX.2 keeps the first 4, GPT Image 2 up to 16.
           const cand = [{ img: await getBytes(env, `orders/${id}/child.img`), role: `${o.childName}, the child hero (copy face, hair, skin and clothes)` }];
           const plate = j.placeId && plates[j.placeId] ? await getBytes(env, plates[j.placeId]) : null;
-          if (plate) cand.push({ img: plate, role: "the place itself: copy its walls, layout, furniture, landmarks, colours and props; ignore its camera angle" });
+          if (plate) cand.push({ img: plate, role: "the place itself: copy its walls, layout, furniture, landmarks, colours and props; do NOT copy its light or sky, and ignore its camera angle" });
           for (const k of j.chars) cand.push({ img: await getBytes(env, `cast/${k}.img`), role: `${CAST[k].name} the ${CAST[k].species} (copy exactly)` });
           const anchorPage = j.placeId ? anchors[j.placeId] : undefined;
           const anchor = anchorPage !== undefined ? await getBytes(env, `orders/${id}/p${anchorPage}.img`) : null;
@@ -431,12 +431,13 @@ export class BookWorkflow extends WorkflowEntrypoint {
             (j.place
               ? `This place appears on other pages too; draw it the same every time: ${j.place.name}.${j.place.layout ? " Layout: " + j.place.layout + "." : ""}${j.place.props ? " Props: " + j.place.props + "." : ""}${j.place.light ? " Light: " + j.place.light + "." : ""} `
               : "") +
-            (j.time ? `Time of day and light on this page: ${j.time}. ` : "") +
+            (j.time ? `Time of day on this page: ${j.time}. The sky in any window or outdoors, the lamps and the shadows must show this time, whatever the reference pictures show. ` : "") +
             (j.props.length ? `Recurring objects, drawn the same on every page: ${j.props.map((p) => `${p.name} (${p.look})`).join("; ")}. ` : "");
           const checklist = [
             "DEFECT CHECK: no person has MORE than two arms or two hands, and no hand or arm is floating, fused or growing from the wrong place. Arms or hands hidden behind the body or sleeves are fine.",
             "DEFECT CHECK: no animal or person has extra heads, extra legs, extra tails, or bodies merged together.",
             "DEFECT CHECK: the child appears at most once (no duplicate copies of the same child).",
+            "DEFECT CHECK: no animal character appears twice (for example two foxes or two owls when the story has one).",
             ...j.chars.map((k) => `PRESENT: a ${CAST[k].species} character is in the picture.`),
             ...j.must.map((m) => `MATCHES THE TEXT: ${m}.`),
             "DEFECT CHECK: no readable text, letters or watermark.",
@@ -492,9 +493,9 @@ export class BookWorkflow extends WorkflowEntrypoint {
           ];
           const j = await askVision(
             env,
-            "You check that characters look the same on every page of a picture book. Compare the picture with these descriptions and report only clear differences " +
+            "You check that characters look the same on every page of a picture book. Compare the picture with these descriptions and report only differences you are sure of, that a child would notice " +
               "(wrong hair colour or style, different skin tone, glasses added or missing, different clothes or colours, a buddy with a different colour or species). " +
-              'Ignore pose, angle, lighting and small details. Reply with JSON only: {"same": boolean, "differences": [short strings]}.\n' +
+              'Slightly lighter or darker shades of the same hair, skin or clothes colour are the SAME; so are missing small details (buttons, cuffs, shoes) and things hidden by pose. Ignore pose, angle, lighting and small details. Reply with JSON only: {"same": boolean, "differences": [short strings]}.\n' +
               items.map((x, n) => `${n + 1}. ${x}`).join("\n"),
             img
           );
