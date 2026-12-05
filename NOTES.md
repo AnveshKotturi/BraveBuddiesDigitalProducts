@@ -85,3 +85,14 @@ PL 39 zl, EU 9.99 EUR, US 12.99 USD, CA 16.99 CAD, AU 19.99 AUD.
 - Orders table: Retry (new workflow instance <id>-r<time>, paid or test orders only) and Cancel (terminates the running instance). Both ask to confirm.
 - Key editing calls the Cloudflare API (PUT workers/scripts/brave-buddies/secrets) with secret CF_API_TOKEN. Not set yet: Anvesh creates a token with only Account > Workers Scripts > Edit, then runs npx.cmd wrangler secret put CF_API_TOKEN. Values are write-only, never logged or stored in R2. SELLER_INFO is a plain var; replacing it as a secret may be refused by Cloudflare (edit it in the dashboard instead).
 - Admin routes: POST only, ADMIN_KEY required, about 60 requests/min per IP per isolate.
+
+## 2026-12-05: Instagram + TikTok traffic plan
+- Plan doc: https://claude.ai/artifact/Y57wpzXo2JSGWYiRZ5wzdh (audience, hooks, cadence 1 video/day, UTM funnel, metrics, scripts for first 3 videos).
+- Videos: Option A slideshows from one demo book (~$1.10, needs AI Gateway credits), rendered free with ffmpeg. Option B vidIQ AI clips 60 credits/8 s (balance 42). No spend yet, nothing posted.
+
+## 2026-12-05 (evening): Instagram only
+- Anvesh dropped TikTok. Instagram only; TikTok code in src/social.js stays but is unused.
+- Publisher: Make.com (free). Scenario "Brave Buddies - Instagram reel" (id 9000400, team My Team) exists: webhook -> Instagram for Business "Create a Reel". It is OFF and has no Instagram connection and no accountId yet.
+- Upload-Post: account on Free plan (2 profiles, 10 uploads/month). Its "Instagram" profile (@dreamtale.store) is blocked as the 3rd profile. Not used.
+- Waiting on Anvesh: link the Instagram account to a Facebook Page, connect it in Make, set MAKE_IG_WEBHOOK secret (the scenario's webhook URL); decide dreamtale.store vs a new Brave Buddies account; AI Gateway credits (~$5) for the demo book (~$1.10).
+- marketing/test/ (test render) is gitignored.
