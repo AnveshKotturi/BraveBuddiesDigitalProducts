@@ -245,7 +245,7 @@ export class BookWorkflow extends WorkflowEntrypoint {
     // Rough cost per book (USD), from Cloudflare list prices: GPT Image 2 medium 1024 page ~0.055 (estimate), klein 512px ~0.016, text pass ~0.005, vision check ~0.002.
     const cost = { pages: 0, refs: 0, text: 4, saveAt: null };
     const saveCost = () =>
-      env.BOOKS.put(`orders/${id}/cost.json`, JSON.stringify({ ...cost, usd: +(cost.pages * 0.055 + cost.refs * 0.016 + cost.text * 0.005).toFixed(3) }));
+      env.BOOKS.put(`orders/${id}/cost.json`, JSON.stringify({ ...cost, imageModel: env.IMAGE_MODEL, at: new Date().toISOString(), usd: +(cost.pages * 0.055 + cost.refs * 0.016 + cost.text * 0.005).toFixed(3) }));
     try {
       const o = await getJson(env, `orders/${id}/order.json`);
       await status({ status: "generating", step: "Writing the story" });
@@ -270,6 +270,7 @@ export class BookWorkflow extends WorkflowEntrypoint {
         return true;
       });
       cost.refs++;
+      await saveCost();
 
       const jobs = [
         { scene: story.coverScene, shot: "warm cover composition with space at the bottom", must: [], chars: cast.slice(0, 3) },
@@ -332,6 +333,7 @@ export class BookWorkflow extends WorkflowEntrypoint {
         });
         passes[i] = res.pass;
         cost.pages += res.tries;
+        await saveCost(); // live cost for the studio dashboard
       }
 
       await status({ status: "generating", step: "Binding the book" });

@@ -60,4 +60,13 @@ PL 39 zl, EU 9.99 EUR, US 12.99 USD, CA 16.99 CAD, AU 19.99 AUD.
 ## Git
 - Repo: https://github.com/AnveshKotturi/BraveBuddiesDigitalProducts (private).
 - Tags: v1.0 = FLUX.2 dev pipeline (deployed 548b82c3). v2.0 = GPT Image 2 page pictures (not deployed).
-- Rule: every build and every deploy gets committed and pushed there.
+- Rule: every deploy: commit, push, tag deploy-<version id>. Every build gets committed and pushed.
+- Rule: the /studio dashboard must reflect live state (test + in-progress orders, live step, live cost, active image model).
+
+## 2026-12-05: v2 deploy + first GPT Image 2 test book (FAILED, no pictures made)
+- Pushed to GitHub. Deployed v2 (9eb54e5e), tag deploy-9eb54e5e.
+- Test book testmaya20261205a (Maya, 5, dark, cats + rockets), written straight to R2 + `wrangler workflows trigger` (no Stripe, no ADMIN_KEY needed).
+- Story, humanizer, art director, brief check and child ref OK. Page 1 failed 4 times (automatic step retries): "AiGatewayError 2021: Insufficient unified billing credits". GPT Image 2 is a third-party model billed through AI Gateway unified billing (prepaid credits), not normal Workers AI billing.
+- Cost estimate: $0.036 (4 text passes + 1 klein ref). No GPT Image 2 charge.
+- Next: Anvesh adds AI Gateway unified billing credits on the Cloudflare dashboard, then one re-run on his go.
+- Studio fix (deploy 4a8dfd11): summary now lists any order id (the old regex only took 32-hex ids, so direct test orders were hidden); cost.json written after refs and after every page (live cost, with imageModel); rows show AI cost, page tries, model; header shows page model + update time with seconds; refresh every 30s and when the tab is shown; service worker v2 fetches /studio files with no-store and reloads the page when a new version takes over.

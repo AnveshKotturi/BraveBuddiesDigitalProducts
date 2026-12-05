@@ -49,7 +49,7 @@ const isPaid = (o) => !o.test && o.amount > 0 && o.status && o.status !== "await
 
 function row(o, actions = "") {
   return `<div class="item"><div><b>${esc(o.title || `${o.child || "?"}'s book`)}</b>${o.test ? ' <span class="pill">TEST</span>' : ""}
-    <div class="meta">${esc(o.child)}, ${esc(o.age)} · ${esc(o.worry)} · ${esc(o.market || "")} · ${ago(o.updatedAt || o.at)}</div></div>
+    <div class="meta">${esc(o.child)}, ${esc(o.age)} · ${esc(o.worry)} · ${esc(o.market || "")} · ${ago(o.updatedAt || o.at)}${o.costUsd != null ? ` · AI $${o.costUsd.toFixed(2)}${o.pageTries != null ? ` (${o.pageTries} page tries)` : ""}` : ""}${o.imageModel ? ` · ${esc(o.imageModel)}` : ""}</div></div>
     <div class="actions">${pill(o)}${o.pdfUrl ? `<a class="btn ghost" href="${esc(o.pdfUrl)}" target="_blank" rel="noopener">Open</a>` : ""}${actions}</div></div>`;
 }
 const list = (arr, fn, empty) => (arr.length ? arr.map(fn).join("") : `<div class="empty">${empty}</div>`);
@@ -130,7 +130,7 @@ function render() {
   ].join("");
   $("#prices").innerHTML = `<table><tr><th>MARKET</th><th class="num">PRICE</th></tr>${Object.entries(data.markets).map(([k, m]) => `<tr><td>${esc(m.name || k)}</td><td class="num">${esc(m.label)}</td></tr>`).join("")}</table>`;
 
-  $("#updated").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  $("#updated").textContent = `Pages: ${s.imageModel} · Updated ` + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
 async function load() {
@@ -196,5 +196,7 @@ document.addEventListener("click", async (e) => {
 });
 
 setInterval(() => { if (key && !document.hidden) load(); }, 30000);
+document.addEventListener("visibilitychange", () => { if (key && !document.hidden) load(); });
+if ("serviceWorker" in navigator) { const had = navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener("controllerchange", () => { if (had) location.reload(); }); }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/studio/sw.js", { scope: "/studio/" }).catch(() => {});
 if (key) start();

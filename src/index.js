@@ -141,7 +141,7 @@ export default {
       do {
         const l = await env.BOOKS.list({ prefix: "orders/", cursor });
         for (const o of l.objects) {
-          const m2 = o.key.match(/^orders\/([a-f0-9]{32})\/order\.json$/);
+          const m2 = o.key.match(/^orders\/([A-Za-z0-9_-]{6,64})\/order\.json$/);
           if (m2) ids.set(m2[1], o.uploaded.getTime());
         }
         cursor = l.truncated ? l.cursor : undefined;
@@ -172,6 +172,9 @@ export default {
             updatedAt: st?.updatedAt,
             costUsd: c?.usd ?? null,
             pictures: c ? c.pages + c.refs : null,
+            pageTries: c?.pages ?? null,
+            imageModel: c?.imageModel || null,
+            costAt: c?.at || null,
           };
         })
       );
