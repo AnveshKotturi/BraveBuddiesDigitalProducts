@@ -80,8 +80,35 @@ PL 39 zl, EU 9.99 EUR, US 12.99 USD, CA 16.99 CAD, AU 19.99 AUD.
 - Dry run OK. Next: AI Gateway credits, then Anvesh's go for deploy + one test book.
 - 2026-12-05: deployed e52c773 (consistency build) as 68b53e31-7d6a-4573-a492-f08704edbb17, tag deploy-68b53e31. Not tested; waiting for AI Gateway credits.
 
+## 2026-12-05 (evening): scene consistency build (not deployed, not tested)
+- Problem: characters and text match OK, but places, props and light drifted between pages (scene bible was words only).
+- No installed skill helps here (checked everything installed 2026-12-05); built in src/workflow.js only.
+- Place pictures: one empty background per place used on 2+ pages (max 5), GPT Image 2 quality low, orders/<id>/place-<slug>.img, passed as a reference to every page set there.
+- Anchor page: the first page in a place that passes inspection also goes in as a background reference for later pages there.
+- References are numbered with one job each in the prompt (child, buddies, place = layout only, earlier page = background only).
+- Art director also returns recurring `props` (fixed look) and a `time` of day per page; the brief checker can no longer change place/time/props. If no places come back, pages are grouped by setting text.
+- Inspector adds a SAME PLACE item; book check also compares the background and props.
+- cost.json: + places x 0.02 (estimate). Extra reference images also add input cost per page; real number after the first test.
+- Mock dry run (no network): plates made, refs labelled, anchors used, brief checker's wrong place ignored. Branch claude/project-thread-yv227r.
+- Next: Anvesh's go for deploy + one test book (needs AI Gateway credits).
+- Deployed by Anvesh (Claude Code auto mode refuses wrangler deploy and workflow triggers, even with his go): version d6015d3c, tag deploy-d6015d3c. Also put src/social.js routes live.
+- Test book testmaya20261205b (started by Anvesh): failed at the first place picture, "AiGatewayError 2021: Insufficient unified billing credits", although he thought credits were added. Cost $0.046 (estimate), logged in the P&L.
+- Dashboard cleanup (his go): the 7 old test orders (3 FLUX v1 books, 1 held, 2 failed, 1 stuck) moved to R2 archive/ (order, status, cost, qa, bookcheck, review JSON kept); their pictures and PDFs deleted (115 objects). Cast pictures kept.
+- Next: check AI Gateway credits on the Cloudflare dashboard (AI > AI Gateway > unified billing), then re-run testmaya20261205b (Anvesh runs the trigger).
+
 ## 2026-12-05: studio controls (deployed d11133b7-6667-4ac6-b9ab-f53493e7b355, tag deploy-d11133b7)
 - Settings view: System (live version id, page model, Reload dashboard = unregister service worker, clear caches, hard reload), Engine Pause/Resume (config/engine.json; while paused checkout says "We're taking a short break from making books. Please come back in a little while." and paid orders wait in queue/ until Resume), Health (last 5 workflow errors + AI Gateway credits status read from saved errors, no paid call), Keys (Set/Missing, never shows values).
 - Orders table: Retry (new workflow instance <id>-r<time>, paid or test orders only) and Cancel (terminates the running instance). Both ask to confirm.
 - Key editing calls the Cloudflare API (PUT workers/scripts/brave-buddies/secrets) with secret CF_API_TOKEN. Not set yet: Anvesh creates a token with only Account > Workers Scripts > Edit, then runs npx.cmd wrangler secret put CF_API_TOKEN. Values are write-only, never logged or stored in R2. SELLER_INFO is a plain var; replacing it as a secret may be refused by Cloudflare (edit it in the dashboard instead).
 - Admin routes: POST only, ADMIN_KEY required, about 60 requests/min per IP per isolate.
+
+## 2026-12-05: Instagram + TikTok traffic plan
+- Plan doc: https://claude.ai/artifact/Y57wpzXo2JSGWYiRZ5wzdh (audience, hooks, cadence 1 video/day, UTM funnel, metrics, scripts for first 3 videos).
+- Videos: Option A slideshows from one demo book (~$1.10, needs AI Gateway credits), rendered free with ffmpeg. Option B vidIQ AI clips 60 credits/8 s (balance 42). No spend yet, nothing posted.
+
+## 2026-12-05 (evening): Instagram only
+- Anvesh dropped TikTok. Instagram only; TikTok code in src/social.js stays but is unused.
+- Publisher: Make.com (free). Scenario "Brave Buddies - Instagram reel" (id 9000400, team My Team) exists: webhook -> Instagram for Business "Create a Reel". It is OFF and has no Instagram connection and no accountId yet.
+- Upload-Post: account on Free plan (2 profiles, 10 uploads/month). Its "Instagram" profile (@dreamtale.store) is blocked as the 3rd profile. Not used.
+- Waiting on Anvesh: link the Instagram account to a Facebook Page, connect it in Make, set MAKE_IG_WEBHOOK secret (the scenario's webhook URL); decide dreamtale.store vs a new Brave Buddies account; AI Gateway credits (~$5) for the demo book (~$1.10).
+- marketing/test/ (test render) is gitignored.
