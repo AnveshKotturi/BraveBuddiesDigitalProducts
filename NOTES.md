@@ -126,3 +126,15 @@ PL 39 zl, EU 9.99 EUR, US 12.99 USD, CA 16.99 CAD, AU 19.99 AUD.
 - References for FLUX (max 4) now: child, place picture, first passed page in that place, then buddies (before, the earlier page was dropped when 2 buddies were in the scene).
 - Page check adds SAME ROOM DETAILS (fail -> redraw); book check also flags different bedding or a moved window.
 - Extra cost: ~1 vision call per place + more redraws, about +$0.05 per book at most.
+
+## HANDOFF (2026-12-06): state for the next agent
+Also saved in claude-mem (project brave-buddies, title "Brave Buddies handoff 2026-12-06"; work_state list "brave-buddies").
+- Live now: deploy-c16277a1 = commit 008a069 (FLUX.2 klein 4B default pages, per-page light, duplicate-animal check, continuity, calmer book check). Earlier tags: deploy-9eb54e5e, 4a8dfd11, 68b53e31, d6015d3c, d11133b7.
+- Not yet live: b0100ea final release reviewer (picture vs page text, whole book vs order; unapproved books held), a91e532 Instagram direct posting, 5b87c32 room consistency. All on branch claude/instagram-direct (laptop checkout is on it).
+- Branches: main (behind), claude/project-thread-yv227r (scene consistency + reviewer, PR 1), claude/instagram-direct (everything above, PR 2), claude/project-thread-1r3h16. gh CLI is not installed on the laptop; check PRs on GitHub.
+- In progress 2026-12-06: deploy of claude/instagram-direct. Blocked on Anvesh typing IG_APP_ID and IG_APP_SECRET into `npx.cmd wrangler secret put` (Terminal tab "IG secrets"). Then: `npx.cmd wrangler deploy`, tag deploy-<id>, push, then Anvesh opens /social/instagram/login?key=<ADMIN_KEY> once (key = his Studio login key, never in chat).
+- Secrets set on the Worker: ADMIN_KEY, STRIPE_SECRET_KEY (test mode). Missing: IG_APP_ID, IG_APP_SECRET, CF_API_TOKEN, STRIPE_WEBHOOK_SECRET, RESEND_API_KEY.
+- Blocker for any test book: AI Gateway unified billing credits are empty (AiGatewayError 2021). Topping up is Anvesh's job. Last test book testmaya20261205b failed for this.
+- Next after deploy: offer one test book on the free/cheapest model (needs credits + his go), log cost in P&L, then first demo reel for Instagram.
+- Standing rules: wait for Anvesh's "go" before deploying, paying, posting; no paid run without go; cheapest model first, better model only with estimate + improved prompt + go; spend ceiling 400 PLN/month (shared with YouTube); kids' faces never real; story/script text through humanizer; commit+push every build, tag deploy-<id>, update this file; never put secrets in chat/commits/memory; short low-token replies; times in CET.
+- Owner: Anvesh (CET). Instagram uses his Meta app (Instagram product); its ID and secret are only in Worker secrets.
