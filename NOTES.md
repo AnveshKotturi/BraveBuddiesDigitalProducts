@@ -118,3 +118,11 @@ PL 39 zl, EU 9.99 EUR, US 12.99 USD, CA 16.99 CAD, AU 19.99 AUD.
 - Routes (admin key): GET /social/instagram/login (connect once), GET /social/instagram/status, POST /social/instagram/post {name: "v01.mp4" in R2 social/media/, caption} creates a Reel, waits for processing, publishes. POST /social/instagram/publish {container} finishes a slow one.
 - Token in R2 social/instagram-token.json (60 days), daily cron refreshes it when < 20 days left.
 - Needs secrets IG_APP_ID, IG_APP_SECRET (Meta app, Instagram product, redirect URI https://brave-buddies.anveshkotturi.workers.dev/social/instagram/callback). Not tested against the live API.
+
+## 2026-12-06: room consistency (built, not deployed, not tested)
+- Feedback: room, bed, bedding and objects still drift between pages on FLUX.2 klein 4B.
+- Art director now gives exact colours/patterns (walls, floor, window side, bed frame, sheets, duvet, pillow, blanket, left/right furniture) and ONE fixed viewpoint per place.
+- Place picture is drawn from that viewpoint; a vision call writes a literal room bible from it (R2 orders/<id>/place-*.img.desc.txt) that goes into every page prompt.
+- References for FLUX (max 4) now: child, place picture, first passed page in that place, then buddies (before, the earlier page was dropped when 2 buddies were in the scene).
+- Page check adds SAME ROOM DETAILS (fail -> redraw); book check also flags different bedding or a moved window.
+- Extra cost: ~1 vision call per place + more redraws, about +$0.05 per book at most.
