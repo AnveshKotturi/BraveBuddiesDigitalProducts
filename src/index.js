@@ -4,7 +4,7 @@ import { WORRIES } from "./cast.js";
 import { getJson, putJson } from "./store.js";
 export { BookWorkflow } from "./workflow.js";
 import { launch, engineConfig, handleAdmin, rateLimited } from "./admin.js";
-import { handleSocial } from "./social.js";
+import { handleSocial, refreshInstagram } from "./social.js";
 
 const json = (d, s = 200) => Response.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
 const newId = () => crypto.randomUUID().replace(/-/g, "");
@@ -52,6 +52,7 @@ async function cleanup(env) {
 export default {
   async scheduled(_event, env, ctx) {
     ctx.waitUntil(cleanup(env));
+    ctx.waitUntil(refreshInstagram(env).catch((e) => console.log("ig refresh", e.message)));
   },
 
   async fetch(req, env) {

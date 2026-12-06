@@ -1,5 +1,7 @@
 // Social publishing. TikTok: own app via Content Posting API (Direct Post, FILE_UPLOAD).
-// Instagram: hands a public video URL to the Make scenario webhook (MAKE_IG_WEBHOOK).
+// Instagram: official Instagram API, Unified login (Facebook Login for Business; IG account must be linked to a Page).
+//   Secrets IG_APP_ID (Meta app ID), IG_APP_SECRET (Meta app secret), optional IG_CONFIG_ID. Connect once at /social/instagram/login?key=ADMIN_KEY.
+//   Long-lived token (60 days) in R2 social/instagram-token.json, refreshed by the daily cron.
 // Videos live in R2 under social/media/<name>.mp4 and are served at /social/media/<name>.mp4.
 import { getJson, putJson } from "./store.js";
 
@@ -64,6 +66,88 @@ async function postTikTok(env, { name, caption, privacy }) {
   return { publish_id: init.data.publish_id, privacy_level: level, creator: info.data?.creator_username };
 }
 
+
+// Instagram via "API setup with Unified login" (Facebook Login for Business). Newer Meta apps
+// no longer offer the Instagram-Login setup. IG_APP_ID = the Meta app ID, IG_APP_SECRET = the
+// Meta app secret (App settings > Basic). Optional IG_CONFIG_ID = Login for Business configuration id.
+const IG = "https://graph.facebook.com";
+const IG_V = "v23.0";
+const IG_TOKEN = "social/instagram-token.json";
+const igRedirect = (url) => `${url.origin}/social/instagram/callback`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function igGet(path, params) {
+  const r = await fetch(`${IG}/${IG_V}/${path}?${new URLSearchParams(params)}`);
+  const d = await r.json();
+  if (d.error) throw new Error("instagram: " + (d.error.message || JSON.stringify(d.error)));
+  return d;
+}
+async function igPost(path, params) {
+  const r = await fetch(`${IG}/${IG_V}/${path}`, { method: "POST", body: new URLSearchParams(params) });
+  const d = await r.json();
+  if (d.error) throw new Error("instagram: " + (d.error.message || JSON.stringify(d.error)));
+  return d;
+}
+
+// Exchange for a long-lived user token (~60 days; system-user configs never expire), then find the
+// Instagram business account linked to one of the user's Facebook Pages.
+async function igSaveLong(env, shortToken, prev) {
+  const l = await igGet("oauth/access_token", { grant_type: "fb_exchange_token", client_id: env.IG_APP_ID,
+    client_secret: env.IG_APP_SECRET, fb_exchange_token: shortToken });
+  const expires_at = Date.now() + (l.expires_in || 60 * 864e5 / 1000) * 1000;
+  // Page tokens from a long-lived user token do not expire; refetched on every refresh anyway.
+  const pages = await igGet("me/accounts", { fields: "id,name,access_token,instagram_business_account{id,username}", access_token: l.access_token });
+  const list = (pages.data || []).filter((x) => x.instagram_business_account);
+  const p = list.find((x) => prev && x.instagram_business_account.id === prev.user_id)
+    || list.find((x) => /brave\s*buddies/i.test(x.name)) || list[0];
+  if (!p) throw new Error("no Instagram business account linked to your Facebook Pages");
+  const t = { access_token: l.access_token, user_id: p.instagram_business_account.id, username: p.instagram_business_account.username,
+    page: p.name, page_id: p.id, page_token: p.access_token, expires_at };
+  await putJson(env, IG_TOKEN, t);
+  return t;
+}
+
+// Called by the daily cron: refresh when under 20 days are left (token must be at least 24 h old).
+export async function refreshInstagram(env) {
+  const t = await getJson(env, IG_TOKEN);
+  if (!t || t.expires_at - Date.now() > 20 * 864e5) return;
+  await igSaveLong(env, t.access_token, t);
+}
+
+async function postInstagram(env, url, { name, caption }) {
+  const t = await getJson(env, IG_TOKEN);
+  if (!t) throw new Error("Instagram not connected: open /social/instagram/login?key=ADMIN_KEY");
+  if (Date.now() > t.expires_at) throw new Error("Instagram token expired: connect again at /social/instagram/login");
+  if (!(await env.BOOKS.head(`social/media/${name}`))) throw new Error("video not found in R2: social/media/" + name);
+  const c = await igPost(`${t.user_id}/media`, { media_type: "REELS", video_url: `${url.origin}/social/media/${name}`,
+    caption: (caption || "").slice(0, 2200), share_to_feed: "true", access_token: t.access_token });
+  for (let i = 0; i < 40; i++) { // up to ~4 minutes while Instagram processes the video
+    await sleep(6000);
+    const s = await igGet(c.id,{ fields: "status_code,status", access_token: t.access_token });
+    if (s.status_code === "FINISHED") {
+      const p = await igPost(`${t.user_id}/media_publish`, { creation_id: c.id, access_token: t.access_token });
+      return { published: true, media_id: p.id, container: c.id, account: t.username };
+    }
+    if (s.status_code === "ERROR" || s.status_code === "EXPIRED") throw new Error("instagram processing failed: " + (s.status || s.status_code));
+  }
+  return { published: false, container: c.id, note: "still processing; call /social/instagram/publish with this container" };
+}
+
+// Facebook Page Reel (same video, same caption): start upload, Facebook fetches the file by URL, then publish.
+async function postFacebook(env, url, { name, caption }) {
+  const t = await getJson(env, IG_TOKEN);
+  if (!t?.page_token) throw new Error("Facebook Page not connected: open /social/instagram/login?key=ADMIN_KEY again");
+  if (!(await env.BOOKS.head(`social/media/${name}`))) throw new Error("video not found in R2: social/media/" + name);
+  const s = await igPost(`${t.page_id}/video_reels`, { upload_phase: "start", access_token: t.page_token });
+  const up = await fetch(`https://rupload.facebook.com/video-upload/${IG_V}/${s.video_id}`, { method: "POST",
+    headers: { Authorization: `OAuth ${t.page_token}`, file_url: `${url.origin}/social/media/${name}` } });
+  const u = await up.json().catch(() => ({}));
+  if (!u.success) throw new Error("facebook upload failed: " + JSON.stringify(u));
+  const f = await igPost(`${t.page_id}/video_reels`, { upload_phase: "finish", video_id: s.video_id, video_state: "PUBLISHED",
+    description: (caption || "").slice(0, 2200), access_token: t.page_token });
+  return { published: !!f.success, video_id: s.video_id, page: t.page };
+}
+
 export async function handleSocial(req, env, url) {
   const p = url.pathname;
   try {
@@ -79,7 +163,31 @@ export async function handleSocial(req, env, url) {
       const t = await tokenRequest(env, { grant_type: "authorization_code", code: url.searchParams.get("code"), redirect_uri: redirectUri(url) });
       return new Response(`TikTok connected (scopes: ${t.scope}). You can close this tab.`);
     }
+    if (p === "/social/instagram/callback") {
+      const st = await getJson(env, "social/instagram-state.json");
+      if (!st || st.state !== url.searchParams.get("state") || Date.now() > st.exp) return new Response("bad state", { status: 400 });
+      const code = (url.searchParams.get("code") || "").replace(/#_$/, "");
+      if (!code) return new Response("Instagram said: " + (url.searchParams.get("error_description") || "no code"), { status: 400 });
+      const s = await igGet("oauth/access_token", { client_id: env.IG_APP_ID, client_secret: env.IG_APP_SECRET,
+        redirect_uri: igRedirect(url), code });
+      const t = await igSaveLong(env, s.access_token);
+      return new Response(`Instagram connected as @${t.username} (Page: ${t.page}). You can close this tab.`);
+    }
     if (!isAdmin(req, env, url)) return new Response("forbidden", { status: 403 });
+    if (p === "/social/instagram/login") {
+      if (!env.IG_APP_ID || !env.IG_APP_SECRET) return new Response("IG_APP_ID / IG_APP_SECRET secrets missing", { status: 500 });
+      const state = crypto.randomUUID();
+      await putJson(env, "social/instagram-state.json", { state, exp: Date.now() + 10 * 60 * 1000 });
+      const q = new URLSearchParams({ client_id: env.IG_APP_ID, redirect_uri: igRedirect(url), response_type: "code", state,
+        ...(env.IG_CONFIG_ID ? { config_id: env.IG_CONFIG_ID }
+          : { scope: "instagram_basic,instagram_content_publish,pages_show_list,pages_read_engagement,pages_manage_posts,business_management" }) });
+      return Response.redirect(`https://www.facebook.com/${IG_V}/dialog/oauth?${q}`, 302);
+    }
+    if (p === "/social/instagram/status") {
+      const t = await getJson(env, IG_TOKEN);
+      return json(t ? { connected: true, account: t.username, facebook_page: t.page_token ? t.page : null,
+        expires: new Date(t.expires_at).toISOString() } : { connected: false });
+    }
     if (p === "/social/tiktok/login") {
       if (!env.TIKTOK_CLIENT_KEY) return new Response("TIKTOK_CLIENT_KEY secret missing", { status: 500 });
       const state = crypto.randomUUID();
@@ -90,14 +198,18 @@ export async function handleSocial(req, env, url) {
     }
     if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
     const body = await req.json().catch(() => ({}));
+    if (p === "/social/instagram/publish") {
+      const t = await getJson(env, IG_TOKEN);
+      return json(await igPost(`${t.user_id}/media_publish`, { creation_id: body.container, access_token: t.access_token }));
+    }
     if (!/^[\w.-]+\.mp4$/.test(body.name || "")) return json({ error: "name must be a file in social/media/, e.g. v01.mp4" }, 400);
     if (p === "/social/tiktok/post") return json(await postTikTok(env, body));
     if (p === "/social/tiktok/status") return json(await ttApi(env, "/v2/post/publish/status/fetch/", { publish_id: body.publish_id }));
-    if (p === "/social/instagram/post") {
-      if (!env.MAKE_IG_WEBHOOK) return json({ error: "MAKE_IG_WEBHOOK secret missing" }, 500);
-      const r = await fetch(env.MAKE_IG_WEBHOOK, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ video_url: `${url.origin}/social/media/${body.name}`, caption: body.caption || "" }) });
-      return json({ sent: r.ok, status: r.status, make: await r.text() });
+    if (p === "/social/facebook/post") return json(await postFacebook(env, url, body));
+    if (p === "/social/instagram/post") { // body.facebook === true also posts the same Reel to the Facebook Page
+      const ig = await postInstagram(env, url, body);
+      const fb = body.facebook ? await postFacebook(env, url, body).catch((e) => ({ error: String(e.message || e) })) : undefined;
+      return json(fb ? { instagram: ig, facebook: fb } : ig);
     }
     return new Response("not found", { status: 404 });
   } catch (e) {

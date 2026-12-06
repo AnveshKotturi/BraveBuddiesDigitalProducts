@@ -95,9 +95,11 @@ async function artDirect(env, story, o, castKeys) {
     "Grandpa Willow is a tree and can only be outdoors or seen through a window. " +
     `The child is ${o.childName}, age ${o.age}. Buddy keys: ${castText}. ` +
     "First write a scene bible: every place used on more than one page gets ONE fixed description (layout and where things stand, key furniture or landmarks, colours, light and time of day) that every page set there must reuse exactly. " +
+    "Make it concrete, with exact colours and patterns: wall colour, floor and rug, which wall the window is on, and for a bedroom the bed frame, sheets, duvet, pillow and blanket (colour and pattern) and what stands left and right of the bed. " +
+    "Give each place ONE fixed viewpoint (for example \"from the doorway, bed against the back wall, window on the left\"); every page in that place keeps that side of the room and only moves closer or further. " +
     "Also list recurring props: any object that appears on more than one page (a blanket, a night light, a toy, a lantern) gets ONE fixed look (colour, pattern, size) used every time. " +
     "Give every page a time of day and light that follows the story in order (for example late afternoon, then dusk, then lamp-lit evening, then night with the night light); never jump back to daylight unless the words say so. " +
-    'Return JSON: {"places": [{"id": short slug, "name": string, "layout": string, "props": string, "light": string}], ' +
+    'Return JSON: {"places": [{"id": short slug, "name": string, "layout": string, "props": string, "light": string, "view": string}], ' +
     '"props": [{"id": short slug, "name": string, "look": string}], ' +
     '"pages": [{"place": place id or "", "time": string, "props": [prop ids visible], "setting": string, "shot": string, "scene": string (one or two sentences), ' +
     '"mustShow": [3-6 short strings, each one visible detail with its position], "characters": [buddy keys visible]}]} with exactly ' +
@@ -390,6 +392,7 @@ export class BookWorkflow extends WorkflowEntrypoint {
           if (await env.BOOKS.head(key)) return false;
           const prompt =
             `Empty establishing shot of a storybook location, wide view showing the whole layout, no people and no animals: ${pl.name}. ` +
+            `${pl.view ? "Viewpoint: " + pl.view + ". " : ""}` +
             `${pl.layout ? "Layout: " + pl.layout + ". " : ""}${pl.props ? "Props: " + pl.props + ". " : ""}Soft, even, neutral light; any window shows a plain pale sky (each page adds its own time of day). ` +
             `Everything physically belongs in this place. No text or letters. ${STYLE}`;
           await env.BOOKS.put(key, await drawPicture(env, pageModel, prompt, [], "low"));
@@ -397,6 +400,20 @@ export class BookWorkflow extends WorkflowEntrypoint {
         });
         if (made) cost.places++;
         plates[pid] = key;
+        // Room bible: a literal description of the plate, used in every page prompt, the page check and the book check.
+        pl.seen = await step.do(`place-${pid}-desc`, RETRY, async () => {
+          const k = `${key}.desc.txt`;
+          const old = await env.BOOKS.get(k);
+          if (old) return old.text();
+          const j = await askVision(env,
+            "This is the empty background for one place in a children's picture book. Describe it literally so an illustrator can redraw the same place: " +
+              "wall colour, floor and rug, window position and curtains, every piece of furniture with its colour and where it stands (left, right, back), and for a bed the frame, sheets, duvet, pillow and blanket colours and patterns. " +
+              'Literal facts only, max 80 words. Reply with JSON only: {"description": string}.', await getBytes(env, key), 300);
+          const d = typeof j?.description === "string" ? j.description.trim().slice(0, 700) : "";
+          if (d) await env.BOOKS.put(k, d);
+          cost.vision++;
+          return d;
+        });
       }
       const anchors = {}; // place id -> first page in that place that passed inspection
       await saveCost();
@@ -428,21 +445,21 @@ export class BookWorkflow extends WorkflowEntrypoint {
         const res = await step.do(`page-${i}`, { ...RETRY, timeout: "15 minutes" }, async () => {
           const j = jobs[i];
           // References are numbered and each gets one job, so the model copies people from people and backgrounds from backgrounds.
-          // In priority order: child, place, buddies, earlier page. FLUX.2 keeps the first 4, GPT Image 2 up to 16.
+          // In priority order: child, place, earlier page in the same place, buddies. FLUX.2 keeps the first 4, GPT Image 2 up to 16.
           const cand = [{ img: await getBytes(env, `orders/${id}/child.img`), role: `${o.childName}, the child hero (copy face, hair, skin and clothes)` }];
           const plate = j.placeId && plates[j.placeId] ? await getBytes(env, plates[j.placeId]) : null;
-          if (plate) cand.push({ img: plate, role: "the place itself: copy its walls, layout, furniture, landmarks, colours and props; do NOT copy its light or sky, and ignore its camera angle" });
-          for (const k of j.chars) cand.push({ img: await getBytes(env, `cast/${k}.img`), role: `${CAST[k].name} the ${CAST[k].species} (copy exactly)` });
+          if (plate) cand.push({ img: plate, role: "the place itself: copy its walls, layout, furniture, landmarks, colours and props; do NOT copy its light or sky; keep the same side of the room" });
           const anchorPage = j.placeId ? anchors[j.placeId] : undefined;
           const anchor = anchorPage !== undefined ? await getBytes(env, `orders/${id}/p${anchorPage}.img`) : null;
-          if (anchor) cand.push({ img: anchor, role: "an earlier page in this same place: match its background, props, colours and art style only; ignore the characters, their poses and the camera angle" });
+          if (anchor) cand.push({ img: anchor, role: "an earlier page in this same place: match its background, furniture, bedding, props, colours and art style; ignore the characters and their poses" });
+          for (const k of j.chars) cand.push({ img: await getBytes(env, `cast/${k}.img`), role: `${CAST[k].name} the ${CAST[k].species} (copy exactly)` });
           const used = cand.filter((c) => c.img).slice(0, isFlux(pageModel) ? 4 : 16);
           const refs = used.map((c) => c.img);
           const refText = `Reference pictures, in order: ${used.map((c, n) => `picture ${n + 1} = ${c.role}`).join("; ")}. `;
           const who = j.chars.map((k) => `${CAST[k].name} (${CAST[k].look})${buddyLit(k)}`).join("; ");
           const placeText =
             (j.place
-              ? `This place appears on other pages too; draw it the same every time: ${j.place.name}.${j.place.layout ? " Layout: " + j.place.layout + "." : ""}${j.place.props ? " Props: " + j.place.props + "." : ""}${j.place.light ? " Light: " + j.place.light + "." : ""} `
+              ? `This place appears on other pages too; draw it the same every time: ${j.place.name}.${j.place.layout ? " Layout: " + j.place.layout + "." : ""}${j.place.props ? " Props: " + j.place.props + "." : ""}${j.place.light ? " Light: " + j.place.light + "." : ""}${j.place.view ? " Viewpoint: " + j.place.view + "." : ""}${j.place.seen ? " It looks exactly like this: " + j.place.seen : ""} `
               : "") +
             (j.time ? `Time of day on this page: ${j.time}. The sky in any window or outdoors, the lamps and the shadows must show this time, whatever the reference pictures show. ` : "") +
             (j.props.length ? `Recurring objects, drawn the same on every page: ${j.props.map((p) => `${p.name} (${p.look})`).join("; ")}. ` : "");
@@ -458,6 +475,7 @@ export class BookWorkflow extends WorkflowEntrypoint {
               ? [`LOGIC CHECK: everything makes physical sense for the setting "${j.setting}" (no garden path, stones, grass or trees growing inside a room; nothing floating or impossible).`]
               : []),
             ...(j.place ? [`SAME PLACE: the background is clearly ${j.place.name}, not a different kind of place.`] : []),
+            ...(j.place?.seen ? [`SAME ROOM DETAILS: walls, window, furniture, bed and bedding colours and patterns match this description (ignore light and parts out of frame): ${j.place.seen}`] : []),
           ];
           let best = null;
           let avoid = "";
@@ -500,7 +518,7 @@ export class BookWorkflow extends WorkflowEntrypoint {
             `The child hero looks like this on every page: ${look}.${bible.child ? " " + bible.child : ""} Check hair colour and style, skin tone, glasses or none, and clothes.`,
             ...jobs[i].chars.filter((k) => bible.buddies[k]).map((k) => `${CAST[k].name} the ${CAST[k].species}, if visible, looks like: ${bible.buddies[k]}`),
             ...(jobs[i].place
-              ? [`The background is ${jobs[i].place.name}${jobs[i].place.layout ? ": " + jobs[i].place.layout : ""}${jobs[i].place.props ? "; " + jobs[i].place.props : ""}. Report a clearly different room or landscape, or clearly different furniture or wall colours.`]
+              ? [`The background is ${jobs[i].place.name}${jobs[i].place.layout ? ": " + jobs[i].place.layout : ""}${jobs[i].place.props ? "; " + jobs[i].place.props : ""}${jobs[i].place.seen ? ". It looks like: " + jobs[i].place.seen : ""}. Report a clearly different room, different bedding colours or patterns, a moved window or landscape, or clearly different furniture or wall colours.`]
               : []),
             ...jobs[i].props.map((p) => `${p.name}, if visible, looks like: ${p.look}`),
           ];

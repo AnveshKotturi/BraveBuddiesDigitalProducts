@@ -112,3 +112,32 @@ PL 39 zl, EU 9.99 EUR, US 12.99 USD, CA 16.99 CAD, AU 19.99 AUD.
 - Upload-Post: account on Free plan (2 profiles, 10 uploads/month). Its "Instagram" profile (@dreamtale.store) is blocked as the 3rd profile. Not used.
 - Waiting on Anvesh: link the Instagram account to a Facebook Page, connect it in Make, set MAKE_IG_WEBHOOK secret (the scenario's webhook URL); decide dreamtale.store vs a new Brave Buddies account; AI Gateway credits (~$5) for the demo book (~$1.10).
 - marketing/test/ (test render) is gitignored.
+
+## 2026-12-05 (night): Instagram direct posting (built, not deployed)
+- Anvesh chose the official Instagram API (Instagram Login) over Make/Postiz/Upload-Post. Make scenario no longer needed.
+- Routes (admin key): GET /social/instagram/login (connect once), GET /social/instagram/status, POST /social/instagram/post {name: "v01.mp4" in R2 social/media/, caption} creates a Reel, waits for processing, publishes. POST /social/instagram/publish {container} finishes a slow one.
+- Token in R2 social/instagram-token.json (60 days), daily cron refreshes it when < 20 days left.
+- Needs secrets IG_APP_ID, IG_APP_SECRET (Meta app, Instagram product, redirect URI https://brave-buddies.anveshkotturi.workers.dev/social/instagram/callback). Not tested against the live API.
+
+## 2026-12-06: room consistency (built, not deployed, not tested)
+- Feedback: room, bed, bedding and objects still drift between pages on FLUX.2 klein 4B.
+- Art director now gives exact colours/patterns (walls, floor, window side, bed frame, sheets, duvet, pillow, blanket, left/right furniture) and ONE fixed viewpoint per place.
+- Place picture is drawn from that viewpoint; a vision call writes a literal room bible from it (R2 orders/<id>/place-*.img.desc.txt) that goes into every page prompt.
+- References for FLUX (max 4) now: child, place picture, first passed page in that place, then buddies (before, the earlier page was dropped when 2 buddies were in the scene).
+- Page check adds SAME ROOM DETAILS (fail -> redraw); book check also flags different bedding or a moved window.
+- Extra cost: ~1 vision call per place + more redraws, about +$0.05 per book at most.
+
+## HANDOFF (2026-12-06): state for the next agent
+Also saved in claude-mem (project brave-buddies, title "Brave Buddies handoff 2026-12-06"; work_state list "brave-buddies").
+- Live now: deploy-c16277a1 = commit 008a069 (FLUX.2 klein 4B default pages, per-page light, duplicate-animal check, continuity, calmer book check). Earlier tags: deploy-9eb54e5e, 4a8dfd11, 68b53e31, d6015d3c, d11133b7.
+- Not yet live: b0100ea final release reviewer (picture vs page text, whole book vs order; unapproved books held), a91e532 Instagram direct posting, 5b87c32 room consistency. All on branch claude/instagram-direct (laptop checkout is on it).
+- Branches: main (behind), claude/project-thread-yv227r (scene consistency + reviewer, PR 1), claude/instagram-direct (everything above, PR 2), claude/project-thread-1r3h16. gh CLI is not installed on the laptop; check PRs on GitHub.
+- 2026-12-06 13:10 CET: DEPLOYED claude/instagram-direct as 2eccc8a7, tag deploy-2eccc8a7 (reviewer, room consistency, Instagram). Instagram code switched to Unified login (Facebook Login for Business, graph.facebook.com) because the Meta app is "newer" and has no Instagram-Login setup. IG_APP_ID = Meta app ID, IG_APP_SECRET = Meta app secret; both currently PLAIN dashboard variables (should be encrypted). Optional IG_CONFIG_ID. IG account must be linked to a Facebook Page. Next: Anvesh opens /social/instagram/login?key=<Studio key> once.
+- 2026-12-06 15:05 CET: deploy 212689a0 (tag deploy-212689a0): Facebook Page Reels. Same login stores page_id + page_token (prefers Page named "brave buddies"). POST /social/facebook/post {name, caption}; POST /social/instagram/post {name, caption, facebook:true} posts both. Scope adds pages_manage_posts. Decision: Brave Buddies posts from @dreamtale.store (linked to FB Page "brave buddies"). Next: Anvesh opens /social/instagram/login?key=<Studio key> once (not done yet as of 15:05). Nothing posted.
+- 2026-12-06 15:37 CET: CONNECTED. Instagram @dreamtale.store + Facebook Page "Brave Buddies" (page token saved). Token expires 2027-02-04, daily cron refreshes. Nothing posted yet.
+- (old) In progress 2026-12-06: deploy of claude/instagram-direct. Blocked on Anvesh typing IG_APP_ID and IG_APP_SECRET into `npx.cmd wrangler secret put` (Terminal tab "IG secrets"). Then: `npx.cmd wrangler deploy`, tag deploy-<id>, push, then Anvesh opens /social/instagram/login?key=<ADMIN_KEY> once (key = his Studio login key, never in chat).
+- Secrets set on the Worker: ADMIN_KEY, STRIPE_SECRET_KEY (test mode). Missing: IG_APP_ID, IG_APP_SECRET, CF_API_TOKEN, STRIPE_WEBHOOK_SECRET, RESEND_API_KEY.
+- Blocker for any test book: AI Gateway unified billing credits are empty (AiGatewayError 2021). Topping up is Anvesh's job. Last test book testmaya20261205b failed for this.
+- Next after deploy: offer one test book on the free/cheapest model (needs credits + his go), log cost in P&L, then first demo reel for Instagram.
+- Standing rules: wait for Anvesh's "go" before deploying, paying, posting; no paid run without go; cheapest model first, better model only with estimate + improved prompt + go; spend ceiling 400 PLN/month (shared with YouTube); kids' faces never real; story/script text through humanizer; commit+push every build, tag deploy-<id>, update this file; never put secrets in chat/commits/memory; short low-token replies; times in CET.
+- Owner: Anvesh (CET). Instagram uses his Meta app (Instagram product); its ID and secret are only in Worker secrets.
