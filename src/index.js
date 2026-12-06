@@ -5,6 +5,7 @@ import { getJson, putJson } from "./store.js";
 export { BookWorkflow } from "./workflow.js";
 import { launch, engineConfig, handleAdmin, rateLimited } from "./admin.js";
 import { handleSocial, refreshInstagram } from "./social.js";
+import { handleMarketing, serveMarketingMedia } from "./marketing.js";
 
 const json = (d, s = 200) => Response.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
 const newId = () => crypto.randomUUID().replace(/-/g, "");
@@ -60,11 +61,19 @@ export default {
     const p = url.pathname;
 
     if (p.startsWith("/social/")) return handleSocial(req, env, url);
+    if (req.method === "GET" && (p.startsWith("/social-media/") || p.startsWith("/demo-page/"))) {
+      const r = await serveMarketingMedia(p, req, env);
+      if (r) return r;
+    }
 
     if (p.startsWith("/api/admin/")) {
       if (rateLimited(req)) return json({ error: "too many requests, wait a minute" }, 429);
       if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
       if (!env.ADMIN_KEY || req.headers.get("x-admin-key") !== env.ADMIN_KEY) return new Response("forbidden", { status: 403 });
+      if (p.startsWith("/api/admin/marketing")) {
+        const mr = await handleMarketing(p, req, env, url, (id) => startBook(env, id, null));
+        if (mr) return mr;
+      }
       const r = await handleAdmin(p, req.clone(), env);
       if (r) return r;
     }

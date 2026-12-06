@@ -5,7 +5,7 @@ spec: {"shots":[{"img":"path.jpg","text":"Hook text","secs":2.5}], "end":"End ca
 import json, subprocess, sys, os, tempfile, textwrap
 from PIL import Image, ImageFilter, ImageDraw, ImageFont
 W, H, FPS = 1080, 1920, 30
-FONT = next((f for f in ["/usr/share/fonts/truetype/lato/Lato-Black.ttf","/usr/share/fonts/truetype/lato/Lato-Bold.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"] if os.path.exists(f)))
+FONT = next((f for f in ["/usr/share/fonts/truetype/lato/Lato-Black.ttf","/usr/share/fonts/truetype/lato/Lato-Bold.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf","C:/Windows/Fonts/arialbd.ttf","/Library/Fonts/Arial Bold.ttf"] if os.path.exists(f)))
 
 def card(img_path, text):
     c = Image.new("RGB", (W, H), (24, 28, 58))

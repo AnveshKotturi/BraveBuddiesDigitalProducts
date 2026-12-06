@@ -6,12 +6,14 @@ let key = localStorage.getItem(KEY) || "";
 let data = null;
 let view = "overview";
 let engine = null;
+let mkt = null;
 
 const TITLES = {
   overview: ["OVERVIEW", "How the shop is doing"],
   orders: ["ORDERS", "Every book"],
   review: ["REVIEW", "Held for your eyes"],
   agents: ["AGENTS", "Who does what"],
+  marketing: ["MARKETING", "Today's book, reels and posts"],
   money: ["MONEY", "Revenue and AI cost"],
   settings: ["SETTINGS", "Setup and prices"],
 };
@@ -84,9 +86,11 @@ function render() {
   ].map(([l, v, s]) => `<div class="kpi"><small>${l}</small><b>${esc(v)}</b><small>${esc(s)}</small></div>`).join("");
 
   const queue = [...review];
+  const mb = mkt?.bundle;
+  if (mb && (!mb.stage1 || !mb.stage2)) queue.unshift({ note: !mb.stage1 ? (mkt.book?.done ? "Today's demo book is ready for your approval." : "Today's demo book is being made.") : mb.reels.every((r) => r.video) ? "Today's reels and posts are ready for your approval." : "Book approved. Reels are being rendered.", goto: "marketing" });
   if (data.settings.stripe === "test") queue.push({ note: "Stripe is in test mode. Swap in the live key when you are ready to sell." });
   if (!data.settings.email) queue.push({ note: "Email is off. Customers get the book on the order page only." });
-  $("#queue").innerHTML = list(queue, (x) => (x.note ? `<div class="item"><div>${esc(x.note)}</div><a class="btn ghost" href="#" data-goto="settings">Settings</a></div>` : row(x, reviewActions(x))), "Nothing waiting. Good.");
+  $("#queue").innerHTML = list(queue, (x) => (x.note ? `<div class="item"><div>${esc(x.note)}</div><a class="btn ghost" href="#" data-goto="${x.goto || "settings"}">${x.goto ? "Open" : "Settings"}</a></div>` : row(x, reviewActions(x))), "Nothing waiting. Good.");
   $("#active").innerHTML = list(active, (x) => row(x), "No books in production right now.");
   $("#activity").innerHTML = list(o.slice(0, 12), (x) => row(x), "No orders yet.");
 
@@ -132,7 +136,32 @@ function render() {
   $("#prices").innerHTML = `<table><tr><th>MARKET</th><th class="num">PRICE</th></tr>${Object.entries(data.markets).map(([k, m]) => `<tr><td>${esc(m.name || k)}</td><td class="num">${esc(m.label)}</td></tr>`).join("")}</table>`;
 
   renderSystem();
+  renderMarketing();
   $("#updated").textContent = `Pages: ${s.imageModel} · Updated ` + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+function renderMarketing() {
+  const b = mkt?.bundle, bk = mkt?.book;
+  const when = (x) => (x ? new Date(x.approvedAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : "");
+  $("#navMkt").textContent = b && (!b.stage1 || !b.stage2) ? "1" : "";
+  if (!b) {
+    $("#mktBookTitle").textContent = "No demo book yet";
+    $("#mktBookMeta").textContent = "Makes one sample book (Mila, 5, scared of the dark) on the free picture model. About 1.2 PLN of AI. Nothing is posted.";
+    $("#mktBookActs").innerHTML = `<button class="btn" data-act="mkt-demo">Make today's demo book</button>`;
+    $("#mktPages").innerHTML = ""; $("#mktReels").innerHTML = ""; $("#mktPosts").innerHTML = ""; $("#mktS2Meta").textContent = ""; $("#mktS2Acts").innerHTML = "";
+    return;
+  }
+  $("#mktBookTitle").textContent = bk?.title || "Mila's book (demo)";
+  $("#mktBookMeta").textContent = `${b.date} · ${bk?.done ? (bk.review ? "Finished, inspector flagged pages" : "Finished") : bk?.status === "failed" ? "Failed: " + (bk.error || "") : bk?.step || bk?.status || "starting"}${bk?.costUsd != null ? ` · AI $${bk.costUsd.toFixed(2)}` : ""}${b.stage1 ? " · Approved " + when(b.stage1) : ""}`;
+  $("#mktBookActs").innerHTML = (bk?.pdfUrl ? `<a class="btn ghost" href="${esc(bk.pdfUrl)}" target="_blank" rel="noopener">Open PDF</a>` : "") +
+    (b.stage1 ? '<span class="pill ok">BOOK APPROVED</span>' : bk?.done ? ' <button class="btn green" data-act="mkt-approve" data-stage="1">Approve book</button>' : "") +
+    (bk?.status === "failed" || b.date !== mkt.today ? ' <button class="btn ghost" data-act="mkt-demo" data-force="1">Make a new demo book</button>' : "");
+  $("#mktPages").innerHTML = (bk?.pages || []).map((u, i) => `<a href="${u}" target="_blank" rel="noopener"><img loading="lazy" src="${u}" alt="Page ${i + 1}"></a>`).join("") || `<div class="empty">Pages appear here as they are painted.</div>`;
+  const rendered = b.reels.every((r) => r.video);
+  $("#mktS2Meta").textContent = !b.stage1 ? "Unlocks after you approve the book." : !rendered ? "Book approved. Reels are rendered on the laptop next (free)." : b.stage2 ? `Approved ${when(b.stage2)}. Auto-posting is not switched on yet, so nothing has gone out.` : "Check both reels and both posts, then approve.";
+  $("#mktS2Acts").innerHTML = b.stage2 ? '<span class="pill ok">APPROVED</span>' : b.stage1 && rendered ? '<button class="btn green" data-act="mkt-approve" data-stage="2">Approve reels + posts</button>' : "";
+  $("#mktReels").innerHTML = b.reels.map((r, i) => `<div class="media"><b>Reel ${i + 1} · ${esc(r.slot)} CET · IG + FB · hook: ${esc(r.hook)}</b>${r.video ? `<video controls playsinline preload="metadata" src="${esc(r.video)}"></video>` : `<div class="empty">Not rendered yet.</div>`}<pre>${esc(r.lines.join("\n") + "\n" + r.end)}</pre><span class="muted small">${esc(r.caption)}</span></div>`).join("");
+  $("#mktPosts").innerHTML = b.posts.map((x, i) => { const u = bk?.pages?.[x.page]; return `<div class="media"><b>FB post ${i + 1} · ${esc(x.slot)} CET</b>${u ? `<img src="${u}" alt="">` : `<div class="empty">Picture appears when page ${x.page + 1} is painted.</div>`}<pre>${esc(x.caption)}</pre></div>`; }).join("");
 }
 
 // Retry for failed, stuck, queued or held books (paid or test); Cancel for running or queued ones.
@@ -174,7 +203,7 @@ async function reloadApp() {
 
 async function load() {
   try {
-    [data, engine] = await Promise.all([api("/api/admin/summary"), api("/api/admin/engine").catch(() => null)]);
+    [data, engine, mkt] = await Promise.all([api("/api/admin/summary"), api("/api/admin/engine").catch(() => null), api("/api/admin/marketing").catch(() => null)]);
     $("#live").style.color = "var(--green)";
     render();
   } catch (e) {
@@ -224,6 +253,20 @@ document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-act]");
   if (!b) return;
   const act = b.dataset.act;
+  if (act === "mkt-demo" || act === "mkt-approve") {
+    try {
+      if (act === "mkt-demo") {
+        if (!confirm("Make the demo book now? About 1.2 PLN of AI on the free picture model. Nothing is posted.")) return;
+        await api("/api/admin/marketing/demo", { force: b.dataset.force === "1" });
+      } else {
+        const s2 = b.dataset.stage === "2";
+        if (!confirm(s2 ? "Approve both reels and both posts for 08:00 and 19:30? Auto-posting is not switched on yet, so nothing goes out." : "Approve this book? It does not go live. Next the reels and posts get made.")) return;
+        await api("/api/admin/marketing/approve", { stage: s2 ? 2 : 1 });
+      }
+      await load();
+    } catch (err) { alert("That did not work: " + err.message); }
+    return;
+  }
   if (act === "engine" || act === "retry" || act === "cancel" || act === "key") {
     try {
       if (act === "engine") {

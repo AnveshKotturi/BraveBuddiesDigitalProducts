@@ -162,3 +162,12 @@ Design: render reels with marketing/reel.py (ffmpeg) on GitHub Actions (free), t
 Insights need scopes instagram_manage_insights + read_insights -> Anvesh re-opens /social/instagram/login?key=<Studio key> once after deploy.
 Open question: what "put the book live" means for Brave Buddies (personalised) — likely add the demo book as a sample/theme on the order page. Ask Anvesh.
 Cost estimate: ~10-20 PLN/month (demo books ~4/month; render free; text model free tier). Log in P&L.
+
+## 2026-12-06 17:00 CET: Marketing tab, stage 1 + 2 approvals (branch claude/project-thread-caa8uo, not deployed yet)
+Anvesh's go (16:48): one demo book (~1.2 PLN, FLUX.2 klein), 2 reels + 2 FB posts rendered free, dashboard approval card, deploy. Nothing posted, nothing listed.
+- src/marketing.js: R2 social/current.json = today's bundle {date, bookId, reels[2], posts[2], stage1, stage2}. Admin POST routes: /api/admin/marketing (read), /marketing/demo (starts demo book: fictional Mila, 5, dark; order.demo=true, test=true, no email), /marketing/approve {stage:1|2}, /marketing/upload?reel=i (mp4 body).
+- Public GET: /social-media/<file>.mp4 (range support) and /demo-page/<orderId>/<n> (only for demo orders).
+- Studio: new Marketing tab + decision-queue card. Stage 2 unlocks after book approval and rendered reels. Stage 2 approval is only recorded: posting cron (08:00/19:30) and "put book live" are NOT built yet.
+- Reel/caption text is fixed in src/marketing.js (humanized), uses only fixed cast facts so it can't contradict the story. FB posts = a book page + caption.
+- marketing/make_reels.py (laptop): needs Pillow + ffmpeg; refuses until stage 1 approved; renders with reel.py and uploads.
+- Next: posting cron reading approved bundle, 14-reel weekly bundle, nightly insights, decide what "book live" means.
