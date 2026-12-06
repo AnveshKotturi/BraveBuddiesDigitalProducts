@@ -140,3 +140,25 @@ Also saved in claude-mem (project brave-buddies, title "Brave Buddies handoff 20
 - Next after deploy: offer one test book on the free/cheapest model (needs credits + his go), log cost in P&L, then first demo reel for Instagram.
 - Standing rules: wait for Anvesh's "go" before deploying, paying, posting; no paid run without go; cheapest model first, better model only with estimate + improved prompt + go; spend ceiling 400 PLN/month (shared with YouTube); kids' faces never real; story/script text through humanizer; commit+push every build, tag deploy-<id>, update this file; never put secrets in chat/commits/memory; short low-token replies; times in CET.
 - Owner: Anvesh (CET). Instagram uses his Meta app (Instagram product); its ID and secret are only in Worker secrets.
+
+## HANDOFF 2026-12-06 16:45 CET — Marketing/reels agent (branch claude/project-thread-mt3us6, based on claude/instagram-direct)
+Focus: Brave Buddies ONLY (money maker). Reels sell the Brave Buddies order page. DreamTale on hold.
+Live: deploy-212689a0 (IG @dreamtale.store + FB Page "Brave Buddies" connected). Stripe switched to LIVE by Anvesh.
+
+Worker secrets now: ADMIN_KEY, IG_APP_SECRET, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, EMAIL_FROM (Brave Buddies <books@dreamtale.store>), SITE_URL (https://brave-buddies.anveshkotturi.workers.dev) — last two set by agent 6 Dec.
+PROBLEMS TO FIX (Anvesh, on laptop):
+- Secret is named "RESEND-API-KEY" (hyphens); code reads RESEND_API_KEY. Re-run `npx.cmd wrangler secret put RESEND_API_KEY --name brave-buddies`, then `npx.cmd wrangler secret delete RESEND-API-KEY --name brave-buddies`.
+- "Stripe_Agent_Secret_Key" is NOT read by code. If STRIPE_SECRET_KEY is still the test key, put the live key into STRIPE_SECRET_KEY (`... secret put STRIPE_SECRET_KEY --name brave-buddies`), then delete Stripe_Agent_Secret_Key. Prefer a restricted key (Checkout Sessions write) over full access.
+- Resend: domain dreamtale.store must be Verified (DNS records added in Shopify > Domains) or emails fail.
+- Webhook endpoint: /api/stripe/webhook, event checkout.session.completed (Anvesh says done).
+Tests to run before confirming (no real charge without his go): GET status shows webhook+email true; Stripe test event to webhook; email to Anvesh; then ONE real purchase by Anvesh + refund.
+
+APPROVED WORKFLOW (build on branch, do NOT deploy without go):
+1. Stage 1: marketing demo book made, shown on dashboard; approval does NOT publish it.
+2. Stage 2: agents make 14 IG reels + 14 FB posts (1 week), schedule 08:00 + 19:30 CET; one "Approve & launch" card on dashboard (book + all reels + posts + schedule) posts everything + puts book live.
+3. Nightly 22:30 CET: pull IG/FB insights (3s hold, watch time, shares, saves, link clicks) + Stripe sales by UTM; score hook types; write "what worked" to dashboard + R2 social/learnings.json; feeds next bundle prompts; may reorder approved-not-posted reels, never edit them.
+4. Each reel unique: story moment + hook type (mystery/question/wait-for-it/parent pain), cover by 6s, CTA "link in bio". Script via humanizer. Kids illustrated, never real.
+Design: render reels with marketing/reel.py (ffmpeg) on GitHub Actions (free), triggered by worker repository_dispatch (needs a GitHub token secret); upload mp4 to R2 social/media/; worker cron (add "0 7 * * *","30 18 * * *" UTC) posts due items from R2 social/queue.json via existing postInstagram/postFacebook; nightly cron "30 21 * * *".
+Insights need scopes instagram_manage_insights + read_insights -> Anvesh re-opens /social/instagram/login?key=<Studio key> once after deploy.
+Open question: what "put the book live" means for Brave Buddies (personalised) — likely add the demo book as a sample/theme on the order page. Ask Anvesh.
+Cost estimate: ~10-20 PLN/month (demo books ~4/month; render free; text model free tier). Log in P&L.
