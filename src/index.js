@@ -4,6 +4,8 @@ import { WORRIES } from "./cast.js";
 import { getJson, putJson } from "./store.js";
 export { BookWorkflow } from "./workflow.js";
 import { launch, engineConfig, handleAdmin, rateLimited } from "./admin.js";
+import { handleSocial, refreshInstagram } from "./social.js";
+import { handleMarketing, serveMarketingMedia } from "./marketing.js";
 
 const json = (d, s = 200) => Response.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
 const newId = () => crypto.randomUUID().replace(/-/g, "");
@@ -51,16 +53,27 @@ async function cleanup(env) {
 export default {
   async scheduled(_event, env, ctx) {
     ctx.waitUntil(cleanup(env));
+    ctx.waitUntil(refreshInstagram(env).catch((e) => console.log("ig refresh", e.message)));
   },
 
   async fetch(req, env) {
     const url = new URL(req.url);
     const p = url.pathname;
 
+    if (p.startsWith("/social/")) return handleSocial(req, env, url);
+    if (req.method === "GET" && (p.startsWith("/social-media/") || p.startsWith("/demo-page/"))) {
+      const r = await serveMarketingMedia(p, req, env);
+      if (r) return r;
+    }
+
     if (p.startsWith("/api/admin/")) {
       if (rateLimited(req)) return json({ error: "too many requests, wait a minute" }, 429);
       if (req.method !== "POST") return new Response("method not allowed", { status: 405 });
       if (!env.ADMIN_KEY || req.headers.get("x-admin-key") !== env.ADMIN_KEY) return new Response("forbidden", { status: 403 });
+      if (p.startsWith("/api/admin/marketing")) {
+        const mr = await handleMarketing(p, req, env, url, (id) => startBook(env, id, null));
+        if (mr) return mr;
+      }
       const r = await handleAdmin(p, req.clone(), env);
       if (r) return r;
     }
@@ -240,7 +253,7 @@ export default {
 
     if (p === "/studio" || p === "/studio/") return env.ASSETS.fetch(new Request(new URL("/studio/index.html", url), req));
 
-    const b = p.match(/^\/book\/(books\/[a-f0-9]{32}\/[a-f0-9]{32}\.pdf)$/);
+    const b = p.match(/^\/book\/(books\/[a-z0-9-]{6,64}\/[a-f0-9]{32}\.pdf)$/);
     if (b) {
       const o = await env.BOOKS.get(b[1]);
       if (!o) return new Response("Not found", { status: 404 });
@@ -249,6 +262,6 @@ export default {
       });
     }
 
-    return env.ASSETS.fetch(req);
+    return env.ASSETS ? env.ASSETS.fetch(req) : new Response("Not found", { status: 404 });
   },
 };
