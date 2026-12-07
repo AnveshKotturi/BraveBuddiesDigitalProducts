@@ -231,7 +231,7 @@ Orders are open and the engine is running. The only book made on the current bui
 - Started one Z-Image picture on the studio server (it kept running after the request timed out and has finished; the model is still loaded in VRAM).
 - Wrote and then deleted a stray file under C:\Users\anves\.hermes\skills\brave-buddies.
 - Early in the session the analysis was done on the stale main clone and said "all working, secrets missing, repo incomplete". That was wrong; this section replaces it.
-- claude-mem could not save on 7 Dec (observer signed out since 2026-12-06 12:42 CET: "The credential store holds no Claude Code login"). Fix: `claude auth status`, then /login or `claude setup-token`. Until then this file is the only handoff.
+- claude-mem: the automatic observer is signed out since 2026-12-06 12:42 CET ("The credential store holds no Claude Code login"), so sessions are not recorded by themselves. Fix: `claude auth status`, then /login or `claude setup-token`. An explicit save still worked: memory #12 "Brave Buddies handoff 2026-12-07" (project brave-buddies) is a short copy of this section.
 
 ### Needs Anvesh
 Stripe mode + engine decision; AI Gateway credit balance (only if GPT Image 2 is wanted); go for any test book, deploy or post (rules unchanged); whether Funnel should stay public.
