@@ -171,3 +171,67 @@ Anvesh's go (16:48): one demo book (~1.2 PLN, FLUX.2 klein), 2 reels + 2 FB post
 - Reel/caption text is fixed in src/marketing.js (humanized), uses only fixed cast facts so it can't contradict the story. FB posts = a book page + caption.
 - marketing/make_reels.py (laptop): needs Pillow + ffmpeg; refuses until stage 1 approved; renders with reel.py and uploads.
 - Next: posting cron reading approved bundle, 14-reel weekly bundle, nightly insights, decide what "book live" means.
+
+## HANDOFF 2026-12-07 22:30 CET: audit of live state + local-model (proxy) analysis
+Hermes agent session. No code changed, nothing deployed, nothing posted, no paid call. Read this before the older sections: where they disagree, this one was checked against Cloudflare on 7 Dec.
+
+### Checked on Cloudflare (wrangler, read-only)
+- wrangler on the laptop is logged in (OAuth) to account cea1cf3c...; scopes include workers write and ai write, no billing scope.
+- Latest deployment: version 6e63b3bb, 2026-12-06 22:55 CET (before it 4a6bb5a9 at 17:29 CET). Neither has a deploy-<id> git tag; the last tag is deploy-212689a0.
+- Live /studio/studio.js is byte-identical to branch claude/project-thread-caa8uo HEAD (dea7461). So the Marketing tab build IS live and the "not deployed yet" line in the 17:00 section is stale. Only studio.js was compared, not the worker source.
+- Secrets on the worker (names only): ADMIN_KEY, EMAIL_FROM, IG_APP_SECRET, RESEND_API_KEY, SITE_URL, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET. The misnamed RESEND-API-KEY and Stripe_Agent_Secret_Key are gone. Not there as secrets: CF_API_TOKEN (the Studio keys panel cannot set keys without it) and IG_APP_ID (a plain variable if set; not checked).
+- Live site: / -> 200; /api/config -> open:true, seller text set; unsigned POST /api/stripe/webhook -> 400, so the webhook secret is configured; unknown order -> 404.
+- Engine: R2 has no config/engine.json, so the engine is NOT paused. That file is an R2 object, not a repo file.
+- R2 social/current.json: bundle of 2026-12-06, demo book f6653735576045029832df233c5341e7, stage1 null, stage2 null, no reels rendered.
+- That demo book: cost.json = 17 page tries, 1 ref, 1 place, 28 vision calls, FLUX.2 klein 4B, $0.113 (formula estimate). The page pictures exist; /demo-page/<id>/0 serves a valid 888 KB JPEG. status.json = failed, "Held by quality check..." written 19:06 CET (that text comes from the Studio refund-note action).
+- Why it was held (from R2): release-review.json flags pages, e.g. page 6 "picture does not show Juniper, Mila, or Pippin, who are mentioned in the text". bookcheck.json lists page 0 as drift although its "differences" say the child and the fox match the description (vision model noise, a false positive).
+- So @cf Workers AI models ran fine on 6 Dec. The "Insufficient unified billing credits" error was hit with GPT Image 2 (third-party, billed through AI Gateway). The credit balance itself was not checked.
+
+### Not checked
+Stripe live vs test (Studio shows it; needs the Studio key), any payment, email sending and the Resend domain, the Instagram/Facebook connection, the deployed worker source, the AI Gateway credit balance. The repo has no automated tests (`npm test` is the npm stub), so "working" in older notes means "ran once by hand".
+
+### Open risk (needs Anvesh's decision)
+Orders are open and the engine is running. The only book made on the current build was held by the release review. If Stripe is live, a customer can pay now and get a held book. Either pause the engine in Studio until one test book passes, or accept it.
+
+### Local AI on the laptop (RTX 4050 Laptop, 6 GB VRAM)
+- Ollama 0.40.21 on 127.0.0.1:11434, models in Projects\laptop-ai\data\ollama:
+  - qwen3:8b (Q4_K_M): text, tools, thinking. Tested, answers.
+  - qwen3-vl:4b: vision. Installed, not tested.
+  - qwen3-uncensored:8b = hf.co/mradermacher/Huihui-Qwen3-8B-abliterated-v2-GGUF:Q4_K_M (one file, two tags). This is the only uncensored model. Do NOT use it for Brave Buddies text: it has its refusals removed and the laptop's own HOW-TO-RUN-THE-MODELS.txt says "NOT for children's stories".
+- Studio server 127.0.0.1:8001 (scheduled task LaptopAI-Studio): POST /image (Z-Image Turbo: prompt, width, height, steps, seed; NO reference-image input), /tts (Qwen3 TTS, Chatterbox), /upscale (RealESRGAN). One model in VRAM at a time.
+- Laptop AI 127.0.0.1:8000 (task LaptopAI): /chat, OpenAI-style /v1/chat/completions, /transcribe (Whisper), /tts (Kokoro), /remove-bg, /sentiment, /forecast. Needs the bearer token from laptop-ai\.env (admin-only file; never read it into chat).
+- Tailscale: Funnel is ON, https://win-9kgamj17kbv.tailc956f5.ts.net -> 127.0.0.1:8000. Funnel means reachable from the public internet (token-protected), although laptop-ai\README.md says tailnet-only. Fine if the Crowns hub needs it; otherwise `tailscale serve` is the private option. Anvesh's call.
+- Pinokio (C:\pinokio) has Wan2GP installed (video). No ComfyUI, no LM Studio found.
+
+### Measured on 7 Dec
+- qwen3:8b: 12.2 tokens/s, 13 s load, runs 30% CPU / 70% GPU because it does not fit in 6 GB. Ollama's default context here is 4096 tokens, too small for the story and art-director prompts, so num_ctx must be raised (more CPU share, slower). A 12-page story JSON is about 2.5-4k tokens, so 3.5-5.5 min per text pass; the book has 4 passes plus the release review.
+- Quality sample (2-page toy prompt, not the real system prompt): used "whispered", a fluttering heart and "a big, quiet monster waiting" in the dark, all against the HUMANIZE and safety rules.
+- Z-Image Turbo at 1024x1024, 9 steps: my request did not finish inside 590 s from cold. studio.log shows 4 min 42 s to load, then 78-107 s per step, so about 12-16 min per picture once loaded. HOW-TO says about 6 min at 1280x720.
+
+### Verdict: laptop models as a proxy for the live book pipeline = no
+- Money: a whole book on Cloudflare with klein 4B cost $0.113 (about 0.45 PLN) against a 39 zl / 9.99 EUR price, roughly 1% of revenue. That is the most a proxy could ever save per book.
+- Time: the demo book needed 19 pictures. At 12-16 min each that is 4-5 hours per book on the laptop, one book at a time. The order page and the reel captions promise "about 15 minutes".
+- Electricity for 4-5 hours of GPU work (rough guess: 100 W, about 1 PLN/kWh) is about the same 0.4-0.5 PLN, so there is no saving even before counting time.
+- Quality: Z-Image takes no reference pictures, so the child, buddy, place and anchor-page references (everything built 5-6 Dec for consistency) would be lost. An 8B writer and a 4B inspector are weaker than GLM-5.3 and Llama 4 Scout, and the current inspector already gives false positives.
+- Reliability: a paid order would depend on one laptop being on, plugged in, online, and not busy with The Quiet Universe or DreamTale jobs (they share the same GPU through the hub). A Worker would also have to hold a request open for 10+ minutes through Funnel; that would need a queue-and-poll design. Not tested.
+- Where the laptop does make sense (all free, none time-critical): (1) developing and testing the TEXT steps (story, humanize, art direction, brief check) against qwen3:8b without touching Cloudflare; (2) reel voice-overs with /tts; (3) /upscale for reel or thumbnail pictures; (4) Whisper subtitles for reels.
+
+### Suggestions, in order
+1. Decide the open risk above (pause engine or not) and confirm Stripe mode in Studio.
+2. Fix what held the demo book before any new marketing: (a) book check false positives: the model returns same:false while every "difference" says it matches; ask only for a list of real differences and treat an empty list as same, or drop entries that say "match"; (b) page 6 was painted without the characters its text names: check that page's brief and qa-p6.json in R2 orders/f665.../. Both are leads read from the R2 JSON, not reproduced.
+3. Keep production on Cloudflare with FLUX.2 klein 4B. GPT Image 2 stays blocked until AI Gateway unified billing has credits (Anvesh, dashboard: AI > AI Gateway).
+4. Tag the live version (deploy-6e63b3bb) once someone confirms which commit it is, and correct the stale "not deployed" line.
+5. Optional local text dev mode, designed but NOT built: src/local.js exporting ai(env) that returns env.AI, or when AI_PROVIDER=local a shim with run(model, input): chat inputs go to Ollama /api/chat (think:false, format:"json" when response_format is json_object, options.num_ctx 16384, keep_alive 0, images as base64 for vision) and return {response}; picture inputs go to the studio /image and return {image: base64}. Replace the 9 `env.AI.run(` calls in src/workflow.js with `ai(env).run(`. Run it with a separate wrangler.local.jsonc that has NO "ai" binding (so a local run cannot spend money) and its own model vars (TEXT_MODEL=qwen3:8b, VISION_MODEL=qwen3-vl:4b); ADMIN_KEY for local in .dev.vars (gitignored). Local runs must log $0 in cost.json and need longer step timeouts than RETRY's 5 minutes.
+6. Add real tests: validate.js, pricing.js and pdf.js can be tested with node and no network.
+7. CF_API_TOKEN is still missing if the Studio keys panel is wanted.
+
+### What this session touched
+- Cloned the repo to C:\Users\anves\Projects\brave-buddies-clone (branch main, which is far behind) and ran npm install there. It is redundant and can be deleted; the working copy is C:\Users\anves\Projects\brave-buddies.
+- Ran `wrangler dev --remote` once from that clone: it uploaded the old main assets to a Cloudflare preview session. Not a deployment; the live site was checked afterwards and still matches this branch.
+- Started one Z-Image picture on the studio server (it kept running after the request timed out and has finished; the model is still loaded in VRAM).
+- Wrote and then deleted a stray file under C:\Users\anves\.hermes\skills\brave-buddies.
+- Early in the session the analysis was done on the stale main clone and said "all working, secrets missing, repo incomplete". That was wrong; this section replaces it.
+- claude-mem could not save on 7 Dec (observer signed out since 2026-12-06 12:42 CET: "The credential store holds no Claude Code login"). Fix: `claude auth status`, then /login or `claude setup-token`. Until then this file is the only handoff.
+
+### Needs Anvesh
+Stripe mode + engine decision; AI Gateway credit balance (only if GPT Image 2 is wanted); go for any test book, deploy or post (rules unchanged); whether Funnel should stay public.
