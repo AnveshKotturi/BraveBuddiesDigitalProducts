@@ -17,6 +17,6 @@
     "REF_MODEL": "@cf/black-forest-labs/flux-2-klein-4b",
     "VISION_MODEL": "@cf/meta/llama-4-scout-17b-16e-instruct,@cf/google/gemma-4-26b-a4b-it"
   },
-  "triggers": { "crons": ["15 3 * * *"] },
+  "triggers": { "crons": ["15 3 * * *", "0 7 * * *", "30 18 * * *", "30 21 * * *"] },
   "observability": { "enabled": true }
 }
