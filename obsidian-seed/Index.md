@@ -1,6 +1,6 @@
 ---
 project: all
-date: 2026-12-08
+date: 2026-12-09
 status: active
 ---
 # Central Memory Index
@@ -24,6 +24,7 @@ Agents: follow [[MEMORY-PROTOCOL]] on every session. Vault & MCP installation: [
 ## Session Logs
 
 ### Brave Buddies
+- [[Brave Buddies/Sessions/2026-12-09]] — `v2` branch + `v2.1` tag pushed to GitHub (`48/48` offline tests); bundles, hardening, and Obsidian vault synced.
 - [[Brave Buddies/Sessions/2026-12-08]] — Vault seed created; open work-state items carried over.
 - [[Brave Buddies/Sessions/2026-12-07]] — Read-only Cloudflare/R2 audit & local-model proxy benchmark.
 

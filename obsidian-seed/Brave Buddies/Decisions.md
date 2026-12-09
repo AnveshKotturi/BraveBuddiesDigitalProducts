@@ -1,6 +1,6 @@
 ---
 project: Brave Buddies
-date: 2026-12-08
+date: 2026-12-09
 status: active
 ---
 # Brave Buddies: Decisions
@@ -16,4 +16,7 @@ Navigation: [[Index]] | [[Brave Buddies/Handoff]] | [[Brave Buddies/Rules]] | [[
 - **2026-12-06 — Focus 100% on Brave Buddies; [[DreamTale/Handoff|DreamTale]] on hold:** Brave Buddies is the sole active commercial focus; Stripe switched to LIVE by Anvesh (unverified in 7 Dec audit).
 - **2026-12-06 — Two-stage marketing approval design:** Stage 1 generates a fictional demo book for dashboard approval (no auto-publish); Stage 2 renders reels + FB posts (initial 2+2 built in `src/marketing.js`; approved target is 14 IG reels + 14 FB posts/week at `08:00` & `19:30 CET` plus `22:30 CET` nightly insights + Stripe UTM scoring).
 - **2026-12-07 — Reject local laptop models as live production proxy:** Benchmarked [[laptop-ai/Handoff|laptop-ai]] (`qwen3:8b` + Z-Image Turbo on RTX 4050 6 GB): takes 4–5 hours per book vs 15-min promise, Z-Image lacks reference-image input (breaking character/room consistency), electricity (~0.4–0.5 PLN) equals Cloudflare `klein 4B` cost (~0.45 PLN), and ties uptime to one shared laptop. Local models approved only for offline `$0` text-step dev, TTS voiceovers, upscaling, and Whisper subtitles ([[laptop-ai/Decisions]]).
-- **Open decision (needs Anvesh):** Define what `"put the book live"` means in Stage 2 approval for a made-to-order personalised book (likely showcasing the approved demo book as a sample/theme on the storefront).
+- **2026-12-09 — Wave 1 pipeline, security, social & offline test hardening (`v2`):** Fixed all 7 `?? r` envelope silent-pass bugs, `bookcheck` false positives (`driftDiffs`), missing character refs (`normaliseCharKeys` + FLUX 4-ref priority), `flux()` multipart `steps`/`seed`, Resend `res.ok` + release emails, constant-time `safeEqual`, login nonces (removing `?key=`), unified RFC 9110 Range/HEAD media, and added `48` offline `node --test` tests (`npm test`).
+- **2026-12-09 — Multi-book bundles, prepaid codes & UTM attribution (`v2`):** Added 4 tiers (`single` 39 zł, `pack2` 64 zł, `pack3` 89 zł, `pack5` 129 zł across PL/EU/US/CA/AU), idempotent `BB-XXXX-XXXX` prepaid codes (`credits/<code>.json`, 365-day validity), `/api/redeem`, admin `/api/admin/grant-credit`, UTM capture, and Studio 2-week Goal Tracker (`500` copies / `10,000 PLN` net target).
+- **2026-12-09 — Stage-2 `"put book live"` defined & weekly planner gated:** Stage-2 approval writes `social/sample.json` for public `GET /api/sample` storefront preview (`#sampleSection`). Added `planWeek()` (14 Reels + 14 FB photo posts across 7 days at `08:00`/`19:30 CET`); scheduled posting stays strictly gated behind `stage2.approvedAt` AND `POSTING_ENABLED === "on"` (default OFF).
+- **2026-12-09 — Centralized Obsidian vault + GitHub `v2` release:** Centralized cross-project memory lives at `C:\Users\anves\Projects\obsidian-memory` (synced from `obsidian-seed/` via `setup-obsidian.ps1`, connected via `obsidian-local-rest-api` + `uvx mcp-obsidian`). Merged Wave 1 + Wave 2 pushed to GitHub on branch `v2` (and `claude/project-thread-caa8uo`, annotated tag `v2.1`).

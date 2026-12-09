@@ -236,8 +236,8 @@ Orders are open and the engine is running. The only book made on the current bui
 ### Needs Anvesh
 Stripe mode + engine decision; AI Gateway credit balance (only if GPT Image 2 is wanted); go for any test book, deploy or post (rules unchanged); whether Funnel should stay public.
 
-## 2026-12-09 08:15 CET: Swarm hardening + 500-copy bundle/growth readiness + Obsidian installer (branch `claude/project-thread-caa8uo`, NOT deployed, NOT pushed)
-Two-wave parallel swarm (8 workers across Wave 1 & Wave 2), merged cleanly with zero conflicts and verified offline (48/48 tests pass, `esbuild` bundle OK, Python compile OK, PowerShell AST OK, 0 secrets). Nothing deployed, posted, or billed.
+## 2026-12-09 08:25 CET: Swarm hardening + 500-copy bundle/growth readiness + Obsidian vault (`v2` on GitHub, NOT deployed to Cloudflare)
+Two-wave parallel swarm (8 workers across Wave 1 & Wave 2), merged cleanly with zero conflicts and verified offline (48/48 tests pass, `esbuild` bundle OK, Python compile OK, PowerShell AST OK, 0 secrets). Pushed to GitHub on branch `v2` (and `claude/project-thread-caa8uo`, annotated tag `v2.1`); live Obsidian vault synced at `C:\Users\anves\Projects\obsidian-memory`. Nothing deployed to Cloudflare, posted, or billed.
 
 ### Wave 1 (hardening, pipeline, security, social, tests, memory seed)
 - **Pipeline (`src/workflow.js`, `src/workflow-helpers.js`, `src/pdf.js`):** Fixed all 7 `?? r` envelope silent-pass bugs + expected-key validation; fixed book-check false positives (`driftDiffs`); fixed missing characters (`normaliseCharKeys` case-insensitive + text merge + FLUX 4-ref priority + no extra named characters in story prompt); fixed `flux()` `steps`/`seed` appended before `new Response(form)`; Resend `res.ok` check + HTML-escaped email; vision outages fail closed (`unchecked`); `NonRetryableError` on billing/401/403; 15-min timeouts + chunked `Promise.all` vision loops; replay-safe cost counts; R2 `fonts/` cache + `r.ok` check in `src/pdf.js`.
@@ -252,6 +252,6 @@ Two-wave parallel swarm (8 workers across Wave 1 & Wave 2), merged cleanly with 
 - **Weekly marketing, Playbook & Obsidian installer (`src/marketing.js`, `marketing/LAUNCH-PLAYBOOK.md`, `obsidian-seed/setup-obsidian.ps1`, `obsidian-seed/SETUP.md`):** `planWeek()` 14-reel + 14-FB-post 7-day planner + `POST /api/admin/marketing/plan-week`; Stage-2 approval publishes `social/sample.json` ("put book live"); 14-day launch playbook with unit economics & Poland 2026 `10,813.50 PLN/quarter` unregistered-activity warning; idempotent PowerShell 5.1 Obsidian + Local REST API + dual `mcp_config.json` installer (UTF-8 no-BOM).
 
 ### Needs Anvesh to go live
-1. Run `powershell -ExecutionPolicy Bypass -File C:\Users\anves\Projects\brave-buddies\obsidian-seed\setup-obsidian.ps1` to install/wire Obsidian, then click "Trust author and enable plugins" in Obsidian and refresh MCP Servers in Antigravity.
-2. Give "go" to push & `npx.cmd wrangler deploy`, confirm Stripe mode & Resend `dreamtale.store` DNS, rotate `ADMIN_KEY` (since `?key=` was used earlier), re-auth IG via the new nonce login link (to grant insights scopes), run 1 FLUX.2 klein test book, and set `POSTING_ENABLED=on` only when ready to auto-post.
+1. Confirm "Trust author and enable plugins" in Obsidian (if prompted) and refresh MCP Servers in Antigravity (`C:\Users\anves\Projects\obsidian-memory` is synced).
+2. Give "go" to `npx.cmd wrangler deploy` (`v2` branch + `v2.1` tag are on GitHub), confirm Stripe mode & Resend `dreamtale.store` DNS, rotate `ADMIN_KEY` (since `?key=` was used earlier), re-auth IG via the new nonce login link (to grant insights scopes), run 1 FLUX.2 klein test book, and set `POSTING_ENABLED=on` only when ready to auto-post.
 3. Legal check before crossing **10,813.50 PLN/quarter** gross revenue (Poland 2026 unregistered activity cap; see `marketing/LAUNCH-PLAYBOOK.md`).

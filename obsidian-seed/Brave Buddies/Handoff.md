@@ -19,7 +19,8 @@ Personalised bedtime picture book (32-page 8x8 in square PDF) for children aged 
 - **Live site:** `https://brave-buddies.anveshkotturi.workers.dev` (Cloudflare Worker `brave-buddies`, account `cea1cf3c...`).
 - **Dashboards:** `/studio` (installable owner PWA: Overview, Orders, Review, Marketing, Agents, Money, Settings) and `/admin.html` (both gated by `ADMIN_KEY`).
 - **Code:** `C:\Users\anves\Projects\brave-buddies` (private repo `AnveshKotturi/BraveBuddiesDigitalProducts`). Deploy from `cmd`: `npx.cmd wrangler deploy` (PowerShell blocks `.ps1` npm shims). Redundant `C:\Users\anves\Projects\brave-buddies-clone` (stale `main`) can be deleted; old Vercel project is unused.
-- **Branches:** `main` (far behind), `claude/project-thread-yv227r`, `claude/instagram-direct`, `claude/project-thread-mt3us6`, `claude/project-thread-caa8uo` (Marketing tab; its `/studio/studio.js` at `dea7461` is byte-identical to live), `claude/project-thread-1r3h16`.
+- **Branches:** `v2` (latest Wave 1 + Wave 2 release, annotated tag `v2.1`, pushed to `origin` along with `claude/project-thread-caa8uo`), `main` (far behind), `claude/project-thread-yv227r`, `claude/instagram-direct`, `claude/project-thread-mt3us6`, `claude/project-thread-1r3h16`.
+- **Centralized Memory:** Live Obsidian vault at `C:\Users\anves\Projects\obsidian-memory` (seeded & wired via `obsidian-seed/setup-obsidian.ps1`, connected over `obsidian-local-rest-api` + `uvx mcp-obsidian`).
 - **Storage:** R2 bucket `brave-buddies` (`orders/`, `books/`, `cast/`, `review/`, `archive/`, `social/`, `queue/`, `config/`). Daily cron `03:15 UTC` deletes order/book objects older than 30 days and refreshes the 60-day Instagram token when <20 days remain.
 
 ## Book Generation Pipeline (`src/workflow.js`)
@@ -44,12 +45,12 @@ Personalised bedtime picture book (32-page 8x8 in square PDF) for children aged 
 - **Marketing state (`src/marketing.js`, `src/social.js`):** R2 `social/current.json` holds the 2026-12-06 bundle with `stage1: null`, `stage2: null`, 0 reels rendered. Meta Unified Login routes (`/social/instagram/login`, `/post`, `/social/facebook/post`) target IG `@dreamtale.store` + FB Page `"Brave Buddies"`. Scheduled posting crons (`08:00` / `19:30 CET`), 14-reel weekly bundle, GitHub Actions ffmpeg render, nightly `22:30 CET` insights, and `"put book live"` behaviour are **not built yet**.
 - **Not checked on 7 Dec:** Stripe live vs test mode in Studio (reported switched to LIVE on 6 Dec), real payment + refund flow, Resend email delivery & `dreamtale.store` DNS verification, IG/FB token validity, AI Gateway credit balance.
 
-## Ordered Next Steps (Updated 2026-12-09 — Hardening + Bundles Built Locally, Not Yet Deployed)
-1. **Completed locally on `claude/project-thread-caa8uo` (48/48 offline tests passing, `esbuild` bundle OK):**
-   - Book pipeline bug fixes (`workflow-helpers.js`, `workflow.js`, `pdf.js` R2 font cache), Studio/admin security hardening (`safeEqual`, rate limits, CSP, lighter summary), social/marketing cron automation (gated behind `POSTING_ENABLED=on`), multi-book bundles & `BB-XXXX-XXXX` prepaid codes, storefront 32-page copy + bundle cards + `/api/sample` preview + 25m order timer, Studio 2-week goal tracker, 14-reel weekly planner, `marketing/LAUNCH-PLAYBOOK.md`, and `obsidian-seed/setup-obsidian.ps1`.
+## Ordered Next Steps (Updated 2026-12-09 — `v2` Pushed to GitHub, Not Yet Deployed to Cloudflare)
+1. **Completed & pushed on `v2` (`v2.1` tag, `48/48` offline tests passing, `esbuild` bundle OK):**
+   - Book pipeline bug fixes (`workflow-helpers.js`, `workflow.js`, `pdf.js` R2 font cache), Studio/admin security hardening (`safeEqual`, rate limits, CSP, lighter summary), social/marketing cron automation (gated behind `POSTING_ENABLED=on`), multi-book bundles & `BB-XXXX-XXXX` prepaid codes, storefront 32-page copy + bundle cards + `/api/sample` preview + 25m order timer, Studio 2-week goal tracker, 14-reel weekly planner, `marketing/LAUNCH-PLAYBOOK.md`, and `obsidian-seed/setup-obsidian.ps1` (fixed & ran cleanly, live Obsidian vault at `C:\Users\anves\Projects\obsidian-memory`).
 2. **Waiting on Anvesh's "go" & manual actions:**
-   - Run `obsidian-seed/setup-obsidian.ps1` to finish local Obsidian + MCP setup.
-   - Give "go" to push & `npx.cmd wrangler deploy`, confirm Stripe mode + Resend `dreamtale.store` DNS, rotate `ADMIN_KEY`, and re-auth IG via the new nonce login link (to add insights scopes).
+   - Confirm `"Trust author and enable plugins"` in Obsidian and refresh MCP Servers in Antigravity if needed.
+   - Give "go" to `npx.cmd wrangler deploy` (plus `deploy-<id>` tag), confirm Stripe mode + Resend `dreamtale.store` DNS, rotate `ADMIN_KEY`, and re-auth IG via `POST /social/instagram/login-link` (to add insights scopes).
    - Run 1 clean `FLUX.2 klein 4B` test book after deploy (~0.45 PLN) and log cost in P&L.
    - Set `POSTING_ENABLED=on` only when ready for `08:00`/`19:30 CET` scheduled posting.
    - Check Poland 2026 **10,813.50 PLN/quarter** unregistered-activity cap before scaling past it (`marketing/LAUNCH-PLAYBOOK.md`).
