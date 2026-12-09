@@ -56,8 +56,11 @@ export const DEMO_ORDER = {
 };
 
 // Scripts and captions (humanized by hand). Pages are 0-based page pictures from the demo book.
-const plan = (site) => ({
-  reels: [
+const plan = (site) => {
+  const base = String(site || "https://brave-buddies.anveshkotturi.workers.dev").replace(/\/+$/, "");
+  const utm = (slot, hook) =>
+    `${base}/?utm_source=facebook&utm_medium=organic&utm_campaign=daily&utm_content=${slot === "08:00" ? "am" : "pm"}-${hook.replace(/\s+/g, "-")}`;
+  const reels = [
     {
       slot: "08:00",
       hook: "mystery",
@@ -84,20 +87,28 @@ const plan = (site) => ({
       end: "Brave Buddies. Link in bio.",
       caption: "Bedtime battles about the dark? Your child gets their own picture book, with their name and the worry they have, ready in about 15 minutes. Link in bio. #bedtime #parenting #kidsbooks",
     },
-  ],
-  posts: [
+  ];
+  const posts = [
     {
       slot: "08:00",
       page: 1,
-      caption: `Mila is five and scared of the dark, so her book brings in the Brave Buddies: Juniper, a little fox with a brass lantern, Otis the owl who knows every star, and Luna, a moth whose wings glow like a night-light. Each book is written for one child, with their name, how they look and the worry they have. The PDF arrives in about 15 minutes. ${site}`,
+      caption: `Mila is five and scared of the dark, so her book brings in the Brave Buddies: Juniper, a little fox with a brass lantern, Otis the owl who knows every star, and Luna, a moth whose wings glow like a night-light. Each book is written for one child, with their name, how they look and the worry they have. The PDF arrives in about 15 minutes. ${utm("08:00", "mystery")}`,
     },
     {
       slot: "19:30",
       page: 7,
-      caption: `One page from Mila's book. Is there something that keeps your child up at night? The dark, bad dreams, a new baby on the way, starting school? Tell us, and we'll write a picture book where they are the brave one. 39 zł in Poland, 9.99 EUR in the EU. ${site}`,
+      caption: `One page from Mila's book. Is there something that keeps your child up at night? The dark, bad dreams, a new baby on the way, starting school? Tell us, and we'll write a picture book where they are the brave one. 39 zł in Poland, 9.99 EUR in the EU. ${utm("19:30", "parent pain")}`,
     },
-  ],
-});
+  ];
+  return {
+    reels: reels.map((r) => ({
+      ...r,
+      end: r.end.replace(/Link in bio/g, "Link in the @dreamtale.store bio"),
+      caption: r.caption.replace(/Link in bio/g, `Order in the @dreamtale.store bio or at ${base}`),
+    })),
+    posts,
+  };
+};
 
 // Pure 7-day campaign planner: 14 reels + 14 Facebook posts across 7 consecutive dates at 08:00 and 19:30 CET.
 // All copy is humanized, uses illustrated characters only (never real children), and highlights single + 2/3/5-book bundles.
@@ -329,8 +340,8 @@ export function planWeek(site = "https://brave-buddies.anveshkotturi.workers.dev
     hook: r.hook,
     pages: r.pages,
     lines: r.lines,
-    end: r.end,
-    caption: r.caption,
+    end: r.end.replace(/Link in bio/g, "Link in the @dreamtale.store bio"),
+    caption: r.caption.replace(/Link in bio/g, `Order in the @dreamtale.store bio or at ${base}`),
   }));
 
   const posts = postSpecs.map((p) => {

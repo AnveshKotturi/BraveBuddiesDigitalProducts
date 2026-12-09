@@ -164,7 +164,7 @@ def wrapped_caption(words, progress, font, maxw=880):
     return im
 
 
-def wordmark(img, y, scale=1.0):
+def wordmark(img, y, scale=1.0, sub="@dreamtale.store · link in bio"):
     d = ImageDraw.Draw(img)
     font = ImageFont.truetype(FONTS["serif_b"], int(34 * scale))
     font_s = ImageFont.truetype(FONTS["serif"], int(27 * scale))
@@ -175,7 +175,6 @@ def wordmark(img, y, scale=1.0):
     for ch in text:
         d.text((x, y), ch, font=font, fill=GOLD + (235,))
         x += d.textlength(ch, font=font) + track
-    sub = "Link in bio"
     ws = d.textlength(sub, font=font_s)
     d.text(((W - ws) / 2, y + 44 * scale), sub, font=font_s, fill=(215, 205, 185, 210))
     return y + 90 * scale
@@ -331,7 +330,13 @@ def scene_end(cfg, t, dur):
             d.text(((W - ws) / 2, yy), ln, font=font2, fill=(224, 214, 194, int(225 * a2)))
             yy += 52
         if a2 > 0.6:
-            wordmark(out, yy + 26)
+            a3 = max(0.0, min(1.0, (t - dur * 0.66) / (dur * 0.16)))
+            if a3 > 0:
+                font3 = ImageFont.truetype(FONTS["serif_b"], 29)
+                label = "Order now: " + str(cfg.get("url", "brave-buddies.anveshkotturi.workers.dev"))
+                ws3 = d.textlength(label, font=font3)
+                d.text(((W - ws3) / 2, yy + 8), label, font=font3, fill=(240, 196, 110, int(242 * a3)))
+            wordmark(out, yy + 58)
     return out, (WR // 2, HR // 2)
 
 
