@@ -4,3 +4,4 @@ import "./cast.test.js";
 import "./pdf.test.js";
 import "./marketing-admin.test.js";
 import "./workflow-helpers.test.js";
+import "./bundles.test.js";
