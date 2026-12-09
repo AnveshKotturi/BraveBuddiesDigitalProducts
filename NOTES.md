@@ -306,3 +306,32 @@ Stripe live/test mode beyond the key being set; a real payment; email/Resend dom
 - Branch build (`wrangler deploy --dry-run`, no upload): same env.AI binding and @cf models, no AI_PROVIDER. `src/local.js` returns env.AI unless AI_PROVIDER=local; `wrangler.local.jsonc` sets it and has NO ai binding; cost.json is usd 0 only in local mode.
 - Added `tests/deploy-ideals.test.js` (imported in `tests/index.js`): fails the suite if production loses env.AI, gains AI_PROVIDER/LOCAL_* vars or a non-@cf FLUX default, or if the local config gains an ai binding. `npm test`: 58/58 pass.
 - Not checked: Stripe mode, email/Resend, Instagram connection, AI Gateway credits. No deploy, no paid call, nothing posted.
+
+## 2026-12-09 (night): v2 DEPLOYED LIVE + sell-worldwide-except-Poland + Google Drive + disk freed
+
+### Deploy (Anvesh's go given)
+- **LIVE: version a57fef61** (first 9ccdffcc, caught a missing import → fixed → redeployed a57fef61). Tag `deploy-a57fef61` pushed. Branch @ `048951c`.
+- Live smoke: / /links /order /studio/ /demo-page/… 200; /api/config from PL IP → market EU, sellable false, bundles €9.99/16.99/22.99/32.99, open true. POST /api/checkout market=PL → 403 (nothing created).
+- Note: /links.html and /order.html 307-redirect to clean URLs /links, /order — use those (IG bio = /links).
+
+### Selling policy: worldwide EXCEPT Poland
+- src/pricing.js: `displayMarket()` (PL→EU display) + `saleBlocked()` (PL visitor OR PL-market order). /api/config hides PL market + `sellable` flag; /api/checkout returns 403 for PL; public/app.js shows friendly notice to PL visitors.
+- **Override for own testing from PL:** `npx.cmd wrangler secret put SELL_PL` → `on` (lifts block), delete secret to enforce.
+- Tests: 61/61 (added displayMarket/saleBlocked tests + an index.js import guard — the missing import was the first deploy's bug).
+
+### Google Drive + reels
+- Drive connected (his "first project" OAuth client; scopes gmail/calendar/drive/sheets/docs/contacts; token ~/AppData/Local/hermes/google_token.json). `Brave Buddies/{reels,posts,books,pages}` created; 3 reels + 11 pages + post previews uploaded.
+- `marketing/drive_sync.py` (init/push/ls) + `reel_v2.py --drive` auto-uploads finished reels.
+- Lanternlight reel 1 final w/ purchase CTA: marketing/test/lantern-reel1.mp4.
+
+### Disk (freed 10.2G → 87G free; ~77G)
+- Done: Temp cleared; Recycle Bin emptied; `brave-buddies-clone`, `C:\DRIVER` + `C:\Drivers` (duplicates), GTA IV+V repacks recycled + bin emptied. Verified gone.
+- **Held for decisions:** `forge-studio` 66G (local image+video studio, engine/ holds models — relevant to $0 video), `pinokio` 9.2G (wan/wan2gp video apps), laptop-ai HF cache 41G (prunable only after model inventory). Hibernation 9.5G: needs Anvesh to run `powercfg /h off` as admin.
+- Scans for Windows/PF/AppData still running at handoff.
+
+### Still needs Anvesh
+1. Rotate ADMIN_KEY (recommended): `npx.cmd wrangler secret put ADMIN_KEY` with a new value.
+2. Re-auth Instagram via nonce login once; posting stays off until POSTING_ENABLED=on + his go.
+3. Test book: from PL needs SELL_PL=on temporarily; ~$0.11 on klein 4B; his go before paying.
+4. Two profile edits: IG bio → /links ; FB page website → root URL.
+5. Admin (`powercfg /h off`) for hiberfil; decisions on forge-studio / pinokio / laptop-ai cache.
