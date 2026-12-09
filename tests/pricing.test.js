@@ -1,5 +1,6 @@
 ﻿import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { MARKETS, marketForCountry, displayMarket, saleBlocked } from "../src/pricing.js";
 
 const EU_COUNTRIES = [
@@ -77,4 +78,12 @@ test("saleBlocked: PL visitors and PL-market orders are blocked unless SELL_PL=o
   assert.equal(saleBlocked("US", "US", {}), false, "US unaffected");
   assert.equal(saleBlocked("DE", "EU", {}), false, "EU unaffected");
   assert.equal(saleBlocked(undefined, "EU", {}), false, "unknown visitor allowed");
+});
+
+test("index.js actually imports displayMarket and saleBlocked (live smoke guard)", () => {
+  const src = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+  const m = src.match(/^import \{([^}]*)\} from "\.\/pricing\.js";/m);
+  assert.ok(m, "pricing.js import line present in index.js");
+  assert.ok(m[1].includes("displayMarket"), "displayMarket must be imported");
+  assert.ok(m[1].includes("saleBlocked"), "saleBlocked must be imported");
 });
