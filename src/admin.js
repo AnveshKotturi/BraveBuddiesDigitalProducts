@@ -1,5 +1,6 @@
 // Owner controls for /studio: engine pause/resume, retry/cancel a book, health, and write-only key management.
 import { getJson, putJson } from "./store.js";
+import { createAdminCredit } from "./bundles.js";
 
 const json = (d, s = 200) => Response.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
 const ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
@@ -144,6 +145,16 @@ export async function handleAdmin(p, req, env) {
       return json({ error: "Cloudflare said: " + msg.slice(0, 200) }, 400);
     }
     return json({ ok: true, name });
+  }
+
+  if (p === "/api/admin/grant-credit") {
+    const rawCount = body.count === undefined || body.count === null || body.count === "" ? 3 : Number(body.count);
+    if (!Number.isInteger(rawCount) || rawCount < 1 || rawCount > 10) {
+      return json({ error: "count must be an integer between 1 and 10" }, 400);
+    }
+    const note = typeof body.note === "string" ? body.note : "";
+    const grant = await createAdminCredit(env, rawCount, note);
+    return json({ ok: true, ...grant, redeemUrl: `/?code=${grant.code}` });
   }
 
   return null;

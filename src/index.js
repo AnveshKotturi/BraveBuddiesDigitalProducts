@@ -1,5 +1,6 @@
 import { validateOrder } from "./validate.js";
-import { MARKETS, marketForCountry } from "./pricing.js";
+import { MARKETS, marketForCountry, bundlePrice, bundlesForMarket, toPln } from "./pricing.js";
+import { ensureBundleCredits, getBundleCredit, redeemBundleCredit, refundBundleCredit } from "./bundles.js";
 import { WORRIES } from "./cast.js";
 import { getJson, putJson } from "./store.js";
 export { BookWorkflow } from "./workflow.js";
@@ -9,10 +10,14 @@ import { handleMarketing, serveMarketingMedia, handleScheduled } from "./marketi
 
 const STUDIO_CSP = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'";
 const ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
+const INDEX_VERSION = 2;
+const EST_AI_COST_PLN_PER_BOOK = 0.45;
+const USD_TO_PLN = 4.0;
 const escHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const json = (d, s = 200) => Response.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
 const newId = () => crypto.randomUUID().replace(/-/g, "");
+const round2 = (n) => Math.round(n * 100) / 100;
 
 
 async function stripeApi(env, path, params, method = "POST") {
@@ -26,7 +31,7 @@ async function stripeApi(env, path, params, method = "POST") {
   return j;
 }
 
-// Propagates launch errors (used by demo/test routes) and marks the order status failed on error.
+// Propagates launch errors (used by demo/test/redeem routes) and marks the order status failed on error.
 async function startBookOrThrow(env, id, email) {
   const st = await getJson(env, `orders/${id}/status.json`);
   if (st && st.status !== "awaiting_payment") return;
@@ -43,6 +48,36 @@ async function startBook(env, id, email) {
   try {
     await startBookOrThrow(env, id, email);
   } catch {}
+}
+
+// Runs after Stripe payment confirmation (webhook or return URL): mints prepaid bundle credits + starts the first book.
+async function completePaidOrder(env, id, email) {
+  const order = await getJson(env, `orders/${id}/order.json`).catch(() => null);
+  if (order && Number(order.bookCount || 1) > 1 && !order.test && !order.demo) {
+    await ensureBundleCredits(env, id, order).catch((e) => console.log("bundle credit", e?.message || e));
+  }
+  await startBook(env, id, email);
+}
+
+// Attaches live bundle code + remaining credit counts to /api/order/:id responses.
+async function attachBundleInfo(env, id, st) {
+  let [bundleDoc, order] = await Promise.all([
+    getJson(env, `orders/${id}/bundle.json`),
+    getJson(env, `orders/${id}/order.json`),
+  ]);
+  const bookCount = Number(order?.bookCount || (bundleDoc ? (bundleDoc.total || 0) + 1 : 1));
+  if (!bundleDoc && bookCount > 1 && st.status !== "awaiting_payment" && !order?.test && !order?.demo) {
+    const created = await ensureBundleCredits(env, id, order).catch(() => null);
+    if (created) bundleDoc = { code: created.code, total: created.total, expiresAt: created.expiresAt };
+  }
+  st.bookCount = bookCount;
+  if (bundleDoc?.code) {
+    const credit = await getJson(env, `credits/${bundleDoc.code}.json`);
+    st.bundleCode = bundleDoc.code;
+    st.creditsTotal = bundleDoc.total;
+    st.creditsRemaining = credit ? credit.remaining : bundleDoc.total;
+  }
+  return st;
 }
 
 async function hmacHex(secret, msg) {
@@ -105,13 +140,76 @@ export default {
     }
 
     if (p === "/api/config") {
+      const market = marketForCountry(req.cf?.country);
+      const bundlesByMarket = Object.fromEntries(Object.keys(MARKETS).map((k) => [k, bundlesForMarket(k)]));
+      const hasSample = Boolean(await env.BOOKS.head("social/sample.json"));
       return json({
-        market: marketForCountry(req.cf?.country),
+        market,
         markets: MARKETS,
+        bundles: bundlesByMarket[market],
+        bundlesByMarket,
+        hasSample,
         worries: Object.entries(WORRIES).map(([key, w]) => ({ key, label: w.label })),
         open: Boolean(env.STRIPE_SECRET_KEY),
         seller: env.SELLER_INFO || "",
       });
+    }
+
+    if (p === "/api/sample" && (req.method === "GET" || req.method === "HEAD")) {
+      const sample = await getJson(env, "social/sample.json");
+      const payload = sample && sample.live !== false
+        ? {
+            live: true,
+            bookId: sample.bookId || null,
+            title: sample.title || "",
+            cover: sample.cover || null,
+            pages: Array.isArray(sample.pages) ? sample.pages : [],
+            approvedAt: sample.approvedAt || null,
+          }
+        : { live: false };
+      return Response.json(payload, {
+        status: 200,
+        headers: { "Cache-Control": "public, max-age=300" },
+      });
+    }
+
+    const cm = p.match(/^\/api\/credit\/([^/]+)$/);
+    if (cm && req.method === "GET") {
+      if (rateLimited(req, 30)) return json({ error: "too many requests, wait a minute" }, 429);
+      let rawCode = cm[1];
+      try { rawCode = decodeURIComponent(rawCode); } catch {}
+      const res = await getBundleCredit(env, rawCode);
+      if (!res.valid) return json(res, 404);
+      return json(res, 200);
+    }
+
+    if (p === "/api/redeem" && req.method === "POST") {
+      if (rateLimited(req, 30)) return json({ error: "too many requests, wait a minute" }, 429);
+      if ((await engineConfig(env)).paused) return json({ error: "We're taking a short break from making books. Please come back in a little while." }, 503);
+      const body = await req.json().catch(() => ({}));
+      const v = validateOrder(body);
+      if (!v.ok) return json({ error: v.error }, 400);
+      const id = newId();
+      const red = await redeemBundleCredit(env, body.code, id);
+      if (!red.ok) return json({ error: red.error }, 400);
+      const email = typeof body.email === "string" && body.email.includes("@") ? body.email.trim().slice(0, 120) : null;
+      await putJson(env, `orders/${id}/order.json`, {
+        ...v.order,
+        id,
+        bundle: "credit",
+        bookCount: 1,
+        amount: 0,
+        currency: null,
+        paidByCode: red.code,
+      });
+      await putJson(env, `orders/${id}/status.json`, { status: "awaiting_payment" });
+      try {
+        await startBookOrThrow(env, id, email);
+      } catch (e) {
+        await refundBundleCredit(env, red.code, id).catch(() => {});
+        return json({ error: "could not start the book: " + String(e?.message || e).slice(0, 160) }, 500);
+      }
+      return json({ id, page: `/order.html?id=${id}`, remaining: red.remaining, code: red.code });
     }
 
     if (p === "/api/checkout" && req.method === "POST") {
@@ -120,21 +218,42 @@ export default {
       const v = validateOrder(await req.json().catch(() => ({})));
       if (!v.ok) return json({ error: v.error }, 400);
       const id = newId();
-      const m = MARKETS[v.order.market];
-      await putJson(env, `orders/${id}/order.json`, { ...v.order, id, currency: m.currency, amount: m.amount });
+      const bp = bundlePrice(v.order.market, v.order.bundle);
+      const extraCredits = bp.books - 1;
+      const productName =
+        bp.books > 1
+          ? `${bp.name} (first book for ${v.order.childName} + ${extraCredits} prepaid credit${extraCredits === 1 ? "" : "s"})`
+          : `Personalised bedtime book for ${v.order.childName}`;
+      const productDesc =
+        bp.books > 1
+          ? `Brave Buddies picture books (PDF): your first book delivered in minutes plus ${extraCredits} prepaid credit${extraCredits === 1 ? "" : "s"} valid for 12 months.`
+          : "Brave Buddies picture book (PDF), made for your child and delivered in minutes.";
+      await putJson(env, `orders/${id}/order.json`, {
+        ...v.order,
+        id,
+        bundle: bp.key,
+        bookCount: bp.books,
+        currency: bp.currency,
+        amount: bp.amount,
+      });
       await putJson(env, `orders/${id}/status.json`, { status: "awaiting_payment" });
-      const s = await stripeApi(env, "checkout/sessions", {
+      const stripeParams = {
         mode: "payment",
         "line_items[0][quantity]": "1",
-        "line_items[0][price_data][currency]": m.currency,
-        "line_items[0][price_data][unit_amount]": String(m.amount),
-        "line_items[0][price_data][product_data][name]": `Personalised bedtime book for ${v.order.childName}`,
-        "line_items[0][price_data][product_data][description]": "Brave Buddies picture book (PDF), made for your child and delivered in minutes.",
+        "line_items[0][price_data][currency]": bp.currency,
+        "line_items[0][price_data][unit_amount]": String(bp.amount),
+        "line_items[0][price_data][product_data][name]": productName,
+        "line_items[0][price_data][product_data][description]": productDesc,
         "metadata[orderId]": id,
+        "metadata[bundle]": bp.key,
+        "metadata[bookCount]": String(bp.books),
         allow_promotion_codes: "true",
         success_url: `${url.origin}/order.html?id=${id}&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${url.origin}/?cancelled=1`,
-      });
+      };
+      if (v.order.utm?.source) stripeParams["metadata[utmSource]"] = v.order.utm.source;
+      if (v.order.utm?.campaign) stripeParams["metadata[utmCampaign]"] = v.order.utm.campaign;
+      const s = await stripeApi(env, "checkout/sessions", stripeParams);
       return json({ url: s.url });
     }
 
@@ -147,11 +266,12 @@ export default {
       if (st.status === "awaiting_payment" && sid && env.STRIPE_SECRET_KEY) {
         const s = await stripeApi(env, `checkout/sessions/${encodeURIComponent(sid)}`, null, "GET").catch(() => null);
         if (s && s.metadata?.orderId === id && s.payment_status === "paid") {
-          await startBook(env, id, s.customer_details?.email);
+          await completePaidOrder(env, id, s.customer_details?.email);
           st = await getJson(env, `orders/${id}/status.json`);
         }
       }
       if (st.pdfKey) st.pdfUrl = `/book/${st.pdfKey}`;
+      await attachBundleInfo(env, id, st);
       return json(st);
     }
 
@@ -165,7 +285,7 @@ export default {
       const ev = JSON.parse(body);
       if (ev.type === "checkout.session.completed" && ev.data.object.payment_status === "paid") {
         const id = ev.data.object.metadata?.orderId;
-        if (id) await startBook(env, id, ev.data.object.customer_details?.email);
+        if (id) await completePaidOrder(env, id, ev.data.object.customer_details?.email);
       }
       return new Response("ok");
     }
@@ -176,7 +296,7 @@ export default {
       const v = validateOrder({ ...body, consent: true });
       if (!v.ok) return json({ error: v.error }, 400);
       const id = newId();
-      await putJson(env, `orders/${id}/order.json`, { ...v.order, id, amount: 0, test: true });
+      await putJson(env, `orders/${id}/order.json`, { ...v.order, id, bundle: "single", bookCount: 1, amount: 0, test: true });
       await putJson(env, `orders/${id}/status.json`, { status: "awaiting_payment" });
       try {
         await startBookOrThrow(env, id, body.email);
@@ -198,8 +318,9 @@ export default {
         }
         cursor = l.truncated ? l.cursor : undefined;
       } while (cursor);
-      // Fetch status + cost for the 40 newest orders; order.json (cached in orders/_index.json) and bookcheck.json load lazily.
-      const recent = [...ids.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 40);
+      // Fetch status + cost for the 40 newest orders; order.json + goal metadata are cached in orders/_index.json.
+      const sorted = [...ids.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+      const recent = sorted.slice(0, 40);
       const idxDoc = await getJson(env, "orders/_index.json");
       const idx = idxDoc?.items ? { ...idxDoc.items } : {};
       let idxDirty = false;
@@ -210,19 +331,36 @@ export default {
             getJson(env, `orders/${id}/cost.json`),
           ]);
           let o = idx[id];
-          if (!o) {
+          if (!o || o.v !== INDEX_VERSION) {
             const raw = await getJson(env, `orders/${id}/order.json`);
             if (raw) {
               o = {
+                v: INDEX_VERSION,
                 childName: raw.childName,
                 age: raw.age,
                 worry: raw.worry,
                 market: raw.market,
                 currency: raw.currency || null,
                 amount: raw.amount || 0,
+                bundle: raw.bundle || "single",
+                bookCount: Number(raw.bookCount || 1),
+                utm: raw.utm || null,
+                paidByCode: raw.paidByCode || null,
                 test: Boolean(raw.test),
+                demo: Boolean(raw.demo),
+                paid: false,
+                costUsd: null,
               };
               idx[id] = o;
+              idxDirty = true;
+            }
+          }
+          if (o) {
+            const isPaid = Boolean(st && st.status !== "awaiting_payment");
+            const nextCost = c?.usd ?? o.costUsd ?? null;
+            if (o.paid !== isPaid || o.costUsd !== nextCost) {
+              o.paid = isPaid;
+              o.costUsd = nextCost;
               idxDirty = true;
             }
           }
@@ -236,6 +374,10 @@ export default {
             market: o?.market,
             currency: o?.currency || null,
             amount: o?.amount || 0,
+            bundle: o?.bundle || "single",
+            bookCount: Number(o?.bookCount || 1),
+            utm: o?.utm || null,
+            paidByCode: o?.paidByCode || null,
             test: Boolean(o?.test),
             status: st?.status,
             step: st?.step,
@@ -253,14 +395,97 @@ export default {
           };
         })
       );
+
+      // Lazily backfill older unindexed orders (up to 40 per call) so goal analytics cover all paid orders.
+      const unindexedOlder = sorted.slice(40).filter(([id]) => !idx[id] || idx[id].v !== INDEX_VERSION).slice(0, 40);
+      if (unindexedOlder.length) {
+        await Promise.all(
+          unindexedOlder.map(async ([id]) => {
+            const [raw, st, c] = await Promise.all([
+              getJson(env, `orders/${id}/order.json`),
+              getJson(env, `orders/${id}/status.json`),
+              getJson(env, `orders/${id}/cost.json`),
+            ]);
+            if (raw) {
+              idx[id] = {
+                v: INDEX_VERSION,
+                childName: raw.childName,
+                age: raw.age,
+                worry: raw.worry,
+                market: raw.market,
+                currency: raw.currency || null,
+                amount: raw.amount || 0,
+                bundle: raw.bundle || "single",
+                bookCount: Number(raw.bookCount || 1),
+                utm: raw.utm || null,
+                paidByCode: raw.paidByCode || null,
+                test: Boolean(raw.test),
+                demo: Boolean(raw.demo),
+                paid: Boolean(st && st.status !== "awaiting_payment"),
+                costUsd: c?.usd ?? null,
+              };
+              idxDirty = true;
+            }
+          })
+        );
+      }
+
+      // Compute 2-week sales goal analytics from all non-test, non-demo paid checkout orders.
+      let paidOrders = 0;
+      let copiesSold = 0;
+      let grossPln = 0;
+      let estCostPln = 0;
+      const byBundle = {
+        single: { orders: 0, copies: 0, grossPln: 0 },
+        pack2: { orders: 0, copies: 0, grossPln: 0 },
+        pack3: { orders: 0, copies: 0, grossPln: 0 },
+        pack5: { orders: 0, copies: 0, grossPln: 0 },
+      };
+      const byUtm = {};
+      for (const [id] of sorted) {
+        const o = idx[id];
+        if (!o || o.test || o.demo || !o.paid || o.paidByCode || !(o.amount > 0)) continue;
+        const books = Number(o.bookCount || 1);
+        const orderGross = toPln(o.amount, o.currency);
+        const stripeFee = orderGross * 0.029 + 1.2;
+        const aiCost = o.costUsd != null
+          ? o.costUsd * USD_TO_PLN + Math.max(0, books - 1) * EST_AI_COST_PLN_PER_BOOK
+          : books * EST_AI_COST_PLN_PER_BOOK;
+        paidOrders += 1;
+        copiesSold += books;
+        grossPln += orderGross;
+        estCostPln += stripeFee + aiCost;
+        const bKey = byBundle[o.bundle] ? o.bundle : "single";
+        byBundle[bKey].orders += 1;
+        byBundle[bKey].copies += books;
+        byBundle[bKey].grossPln = round2(byBundle[bKey].grossPln + orderGross);
+        const src = o.utm?.source || "direct";
+        if (!byUtm[src]) byUtm[src] = { orders: 0, copies: 0, grossPln: 0 };
+        byUtm[src].orders += 1;
+        byUtm[src].copies += books;
+        byUtm[src].grossPln = round2(byUtm[src].grossPln + orderGross);
+      }
+      const goal = {
+        targetCopies: 500,
+        targetProfitPln: 10000,
+        paidOrders,
+        copiesSold,
+        grossPln: round2(grossPln),
+        estCostPln: round2(estCostPln),
+        estProfitPln: round2(grossPln - estCostPln),
+        byBundle,
+        byUtm,
+      };
+
       if (idxDirty) {
         const pruned = {};
-        for (const [id] of recent) if (idx[id]) pruned[id] = idx[id];
+        for (const [id] of sorted.slice(0, 2000)) if (idx[id]) pruned[id] = idx[id];
         await putJson(env, "orders/_index.json", { items: pruned }).catch(() => {});
       }
       const key = env.STRIPE_SECRET_KEY || "";
       return json({
         orders,
+        goal,
         settings: {
           stripe: key ? (key.startsWith("sk_live") || key.startsWith("rk_live") ? "live" : key.startsWith("sk_test") || key.startsWith("rk_test") ? "test" : "unknown key type") : "missing",
           webhook: Boolean(env.STRIPE_WEBHOOK_SECRET),
