@@ -95,22 +95,69 @@ function New-RandomHex {
     return ([System.BitConverter]::ToString($bytes) -replace "-", "").ToLowerInvariant()
 }
 
+function Find-ObsidianExe {
+    $candidates = @(
+        (Join-Path $env:LOCALAPPDATA "Programs\Obsidian\Obsidian.exe"),
+        (Join-Path $env:LOCALAPPDATA "Obsidian\Obsidian.exe"),
+        (Join-Path $env:ProgramFiles "Obsidian\Obsidian.exe")
+    )
+    if (${env:ProgramFiles(x86)}) {
+        $candidates += (Join-Path ${env:ProgramFiles(x86)} "Obsidian\Obsidian.exe")
+    }
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path -LiteralPath $c)) { return $c }
+    }
+    $cmd = Get-Command obsidian -ErrorAction SilentlyContinue
+    if ($cmd -and $cmd.Source -and (Test-Path -LiteralPath $cmd.Source)) {
+        return $cmd.Source
+    }
+    $regRoots = @(
+        "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+        "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+        "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
+    )
+    foreach ($root in $regRoots) {
+        $apps = Get-ItemProperty $root -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "*Obsidian*" }
+        foreach ($app in $apps) {
+            foreach ($propName in @("InstallLocation", "DisplayIcon", "UninstallString")) {
+                $val = $app.$propName
+                if (-not $val) { continue }
+                $clean = ($val -replace '"', '') -replace ',.*$', ''
+                $clean = $clean.Trim()
+                if (Test-Path -LiteralPath $clean -PathType Container) {
+                    $exe = Join-Path $clean "Obsidian.exe"
+                    if (Test-Path -LiteralPath $exe) { return $exe }
+                }
+                if ($clean -match 'Obsidian\.exe$') {
+                    if (Test-Path -LiteralPath $clean) { return $clean }
+                }
+                if ($clean -match '^(.*?Obsidian\.exe)') {
+                    if (Test-Path -LiteralPath $matches[1]) { return $matches[1] }
+                }
+            }
+        }
+    }
+    return $null
+}
+
 # 1. Check / install Obsidian
-$obsidianExe = Join-Path $env:LOCALAPPDATA "Programs\Obsidian\Obsidian.exe"
-$obsidianCmd = Get-Command obsidian -ErrorAction SilentlyContinue
-if (-not (Test-Path -LiteralPath $obsidianExe) -and -not $obsidianCmd) {
-    Write-Host "[1/10] Obsidian not found. Attempting install via winget..."
+$obsidianExe = Find-ObsidianExe
+if (-not $obsidianExe) {
+    Write-Host "[1/10] Obsidian not found in standard folders. Attempting install via winget..."
     $winget = Get-Command winget -ErrorAction SilentlyContinue
     if (-not $winget) {
         throw "Obsidian is not installed and 'winget' was not found on PATH. Install Obsidian from https://obsidian.md and re-run this script."
     }
     & winget install --id Obsidian.Obsidian -e --accept-package-agreements --accept-source-agreements
-    if ($LASTEXITCODE -ne 0) {
+    if ($LASTEXITCODE -notin @(0, -1978335189, -1978335135)) {
         throw "winget failed to install Obsidian (exit code $LASTEXITCODE). Install Obsidian from https://obsidian.md and re-run this script."
     }
-    $obsidianCmd = Get-Command obsidian -ErrorAction SilentlyContinue
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[1/10] Obsidian is already installed and up to date (winget exit code $LASTEXITCODE)."
+    }
+    $obsidianExe = Find-ObsidianExe
 } else {
-    Write-Host "[1/10] Obsidian installation detected."
+    Write-Host "[1/10] Obsidian installation detected at $obsidianExe."
 }
 
 # 2. Stop running Obsidian cleanly before editing obsidian.json
@@ -292,14 +339,16 @@ if ($uvxCmd) {
 }
 
 # 10. Launch Obsidian and print concise next steps
-if (Test-Path -LiteralPath $obsidianExe) {
+if ($obsidianExe -and (Test-Path -LiteralPath $obsidianExe)) {
     Write-Host "[10/10] Starting Obsidian..."
     Start-Process -FilePath $obsidianExe
-} elseif ($obsidianCmd) {
-    Write-Host "[10/10] Starting Obsidian..."
-    Start-Process -FilePath $obsidianCmd.Source
 } else {
-    Write-Host "[10/10] Obsidian executable not found at default path; launch Obsidian manually."
+    Write-Host "[10/10] Launching Obsidian via obsidian:// protocol..."
+    try {
+        Start-Process "obsidian://"
+    } catch {
+        Write-Host "[10/10] Obsidian executable not found at default path; launch Obsidian manually."
+    }
 }
 
 Write-Host ""
