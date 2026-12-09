@@ -5,8 +5,23 @@ import fontkit from "@pdf-lib/fontkit";
 const FONT_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/andika/Andika-Regular.ttf";
 const BOLD_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/andika/Andika-Bold.ttf";
 let fontCache = null;
-async function fonts() {
-  if (!fontCache) fontCache = await Promise.all([FONT_URL, BOLD_URL].map((u) => fetch(u).then((r) => r.arrayBuffer())));
+// Fonts are cached in R2 (fonts/) so cold starts do not depend on GitHub being reachable.
+async function loadFont(env, url) {
+  const key = "fonts/" + url.split("/").pop();
+  const hit = env?.BOOKS ? await env.BOOKS.get(key).catch(() => null) : null;
+  if (hit) {
+    const cached = await hit.arrayBuffer();
+    if (cached.byteLength > 0) return cached;
+  }
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`font fetch ${r.status} for ${url}`);
+  const buf = await r.arrayBuffer();
+  if (!buf.byteLength) throw new Error(`empty font response for ${url}`);
+  if (env?.BOOKS) await env.BOOKS.put(key, buf.slice(0)).catch(() => {});
+  return buf;
+}
+async function fonts(env) {
+  if (!fontCache) fontCache = await Promise.all([FONT_URL, BOLD_URL].map((u) => loadFont(env, u)));
   return fontCache;
 }
 
@@ -55,10 +70,10 @@ function stars(page, n = 18, seed = 7) {
   for (let i = 0; i < n; i++) page.drawCircle({ x: rnd() * S, y: rnd() * S, size: 0.8 + rnd() * 1.6, color: AMBER, opacity: 0.35 });
 }
 
-export async function buildPdf({ order, story, images, child, friends = [] }) {
+export async function buildPdf({ order, story, images, child, friends = [], env }) {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
-  const [reg, bold] = await fonts();
+  const [reg, bold] = await fonts(env);
   const font = await doc.embedFont(reg, { subset: true });
   const fontB = await doc.embedFont(bold, { subset: true });
   doc.setTitle(story.title);

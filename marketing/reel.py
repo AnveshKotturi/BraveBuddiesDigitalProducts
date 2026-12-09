@@ -5,7 +5,27 @@ spec: {"shots":[{"img":"path.jpg","text":"Hook text","secs":2.5}], "end":"End ca
 import json, subprocess, sys, os, tempfile, textwrap
 from PIL import Image, ImageFilter, ImageDraw, ImageFont
 W, H, FPS = 1080, 1920, 30
-FONT = next((f for f in ["/usr/share/fonts/truetype/lato/Lato-Black.ttf","/usr/share/fonts/truetype/lato/Lato-Bold.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf","C:/Windows/Fonts/arialbd.ttf","/Library/Fonts/Arial Bold.ttf"] if os.path.exists(f)))
+FONT_CANDIDATES = [
+    "/usr/share/fonts/truetype/lato/Lato-Black.ttf",
+    "/usr/share/fonts/truetype/lato/Lato-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "C:/Windows/Fonts/arialbd.ttf",
+    "C:/Windows/Fonts/segoeui.ttf",
+    "/Library/Fonts/Arial Bold.ttf",
+]
+FONT = next((f for f in FONT_CANDIDATES if os.path.exists(f)), None)
+
+def load_font(size=64):
+    if FONT:
+        return ImageFont.truetype(FONT, size)
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+def concat_line(path):
+    safe = path.replace("\\", "/").replace("'", "'\\''")
+    return f"file '{safe}'\n"
 
 def card(img_path, text):
     c = Image.new("RGB", (W, H), (24, 28, 58))
@@ -17,7 +37,7 @@ def card(img_path, text):
         fg = im.resize((W, int(im.height * W / im.width)))
         c.paste(fg, (0, (H - fg.height) // 2 + 180))
     if text:
-        d = ImageDraw.Draw(c); f = ImageFont.truetype(FONT, 64)
+        d = ImageDraw.Draw(c); f = load_font(64)
         lines = textwrap.wrap(text, 24); lh = 80; y = 230
         bh = lh * len(lines) + 60
         d.rounded_rectangle((60, y - 30, W - 60, y - 30 + bh), 36, fill=(255, 250, 240))
@@ -27,7 +47,9 @@ def card(img_path, text):
     return c
 
 def main(spec_path, out):
-    spec = json.load(open(spec_path)); base = os.path.dirname(os.path.abspath(spec_path))
+    with open(spec_path, encoding="utf-8") as fh:
+        spec = json.load(fh)
+    base = os.path.dirname(os.path.abspath(spec_path))
     shots = list(spec["shots"])
     if spec.get("end"): shots.append({"img": None, "text": spec["end"], "secs": 2.5})
     tmp = tempfile.mkdtemp(); parts = []
@@ -40,7 +62,9 @@ def main(spec_path, out):
             f"scale={W*2}:{H*2},zoompan=z='{z}':d={n}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS},format=yuv420p",
             "-frames:v", str(n), "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-maxrate", "4500k", "-bufsize", "9000k", seg], check=True)
         parts.append(seg)
-    lst = os.path.join(tmp, "l.txt"); open(lst, "w").write("".join(f"file '{p}'\n" for p in parts))
+    lst = os.path.join(tmp, "l.txt")
+    with open(lst, "w", encoding="utf-8") as fh:
+        fh.write("".join(concat_line(p) for p in parts))
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst,
         "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-shortest", "-c:v", "copy", "-c:a", "aac", "-ar", "44100", "-b:a", "128k",
         "-movflags", "+faststart", out], check=True)
