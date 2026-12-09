@@ -74,3 +74,22 @@ test("driftDiffs: keeps real visual differences and filters match/same/consisten
   const real = H.driftDiffs(mixed);
   assert.equal(real.length, 1);
 });
+
+test("repairToolkit: keeps well-shaped tips, salvages wrong-key titles, falls back when empty", { skip: skipHelper("repairToolkit") }, () => {
+  assert.deepEqual(
+    H.repairToolkit([
+      { title: "Count the stars", line: "Try counting." },
+      { " ": "Follow the light", line: "Follow a lamp." },
+      { title: "", line: "" },
+      { title: "Extra", line: "Fourth item" },
+    ]),
+    [
+      { title: "Count the stars", line: "Try counting." },
+      { title: "Follow the light", line: "Follow a lamp." },
+      { title: "Extra", line: "Fourth item" },
+    ]
+  );
+  assert.deepEqual(H.repairToolkit(null, [{ title: "Breathe", line: "Slowly." }]), [{ title: "Breathe", line: "Slowly." }]);
+  assert.deepEqual(H.repairToolkit([]), []);
+  assert.deepEqual(H.repairToolkit([{ title: "only" }]), []);
+});

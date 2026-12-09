@@ -6,3 +6,4 @@ node_modules/
 *.log
 src/*.bak.js
 marketing/test/
+tools/local-run/out/

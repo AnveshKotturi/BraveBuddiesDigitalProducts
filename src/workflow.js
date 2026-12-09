@@ -10,11 +10,13 @@ import {
   extractAnswer,
   normaliseCharKeys,
   driftDiffs,
+  repairToolkit,
   coerceArray,
   escapeHtml,
 } from "./workflow-helpers.js";
+import { ai } from "./local.js";
 
-export { parseJson, extractAnswer, normaliseCharKeys, driftDiffs, coerceArray, escapeHtml };
+export { parseJson, extractAnswer, normaliseCharKeys, driftDiffs, repairToolkit, coerceArray, escapeHtml };
 
 const PAGES = 12;
 const DEFAULT_FLUX_MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
@@ -117,7 +119,7 @@ async function writeStory(env, o) {
   let lastErr = new Error("TEXT_MODEL is empty");
   for (const model of splitModels(env.TEXT_MODEL)) {
     try {
-      const r = await env.AI.run(model, {
+      const r = await ai(env).run(model, {
         messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
         max_tokens: 8000,
         temperature: 0.8,
@@ -170,7 +172,7 @@ async function artDirect(env, story, o, castKeys) {
   let lastErr = new Error("artDirect failed on all models");
   for (const model of splitModels(env.TEXT_MODEL)) {
     try {
-      const r = await env.AI.run(model, { messages: [{ role: "user", content: ask }], max_tokens: 6000, temperature: 0.3, response_format: { type: "json_object" } });
+      const r = await ai(env).run(model, { messages: [{ role: "user", content: ask }], max_tokens: 6000, temperature: 0.3, response_format: { type: "json_object" } });
       const j = jsonAnswer(r);
       if (Array.isArray(j?.pages) && j.pages.length === story.pages.length && j.pages.every((x) => x && typeof x.scene === "string" && x.scene.trim())) {
         return {
@@ -208,7 +210,7 @@ async function checkBriefs(env, story, _o) {
   let lastErr = new Error("checkBriefs failed on all models");
   for (const model of splitModels(env.TEXT_MODEL)) {
     try {
-      const r = await env.AI.run(model, { messages: [{ role: "user", content: ask }], max_tokens: 6000, temperature: 0.1, response_format: { type: "json_object" } });
+      const r = await ai(env).run(model, { messages: [{ role: "user", content: ask }], max_tokens: 6000, temperature: 0.1, response_format: { type: "json_object" } });
       const j = jsonAnswer(r);
       if (Array.isArray(j?.pages) && j.pages.length === story.pages.length && j.pages.every((x) => x && typeof x.scene === "string" && x.scene.trim())) {
         // The checker may only fix a brief; the scene bible fields (place, time, props) stay as the art director set them.
@@ -261,7 +263,7 @@ async function humanizeStory(env, story, o) {
   let lastErr = new Error("humanizeStory failed on all models");
   for (const model of splitModels(env.TEXT_MODEL)) {
     try {
-      const r = await env.AI.run(model, { messages: [{ role: "user", content: ask }], max_tokens: 6000, temperature: 0.7, response_format: { type: "json_object" } });
+      const r = await ai(env).run(model, { messages: [{ role: "user", content: ask }], max_tokens: 6000, temperature: 0.7, response_format: { type: "json_object" } });
       const j = jsonAnswer(r);
       if (Array.isArray(j?.pages) && j.pages.length === story.pages.length && j.pages.every((x) => typeof x === "string" && x.length > 20)) {
         const clean = (x) => String(x).replace(/\s*[\u2013\u2014]\s*/g, ", ");
@@ -269,7 +271,7 @@ async function humanizeStory(env, story, o) {
           ...story,
           title: clean(j.title || story.title),
           closingLine: clean(j.closingLine || story.closingLine),
-          toolkit: Array.isArray(j.toolkit) && j.toolkit.length ? j.toolkit : story.toolkit,
+          toolkit: repairToolkit(j.toolkit, repairToolkit(story.toolkit)),
           pages: story.pages.map((p, i) => {
             const text = clean(j.pages[i]);
             return { ...p, text, characters: normaliseCharKeys(p.characters, text) };
@@ -302,7 +304,7 @@ const dataUri = (u) => `data:${mimeOf(u)};base64,${b64(u)}`;
 async function askText(env, ask, max_tokens = 2000, accept = null) {
   for (const model of splitModels(env.TEXT_MODEL)) {
     try {
-      const r = await env.AI.run(model, { messages: [{ role: "user", content: ask }], max_tokens, temperature: 0, response_format: { type: "json_object" } });
+      const r = await ai(env).run(model, { messages: [{ role: "user", content: ask }], max_tokens, temperature: 0, response_format: { type: "json_object" } });
       const j = jsonAnswer(r);
       if (j && (accept ? accept(j) : Object.keys(j).length > 0)) return j;
     } catch (e) {
@@ -317,7 +319,7 @@ async function askVision(env, ask, img, max_tokens = 400, accept = null) {
   if (!img) return null;
   for (const model of splitModels(env.VISION_MODEL)) {
     try {
-      const r = await env.AI.run(model, {
+      const r = await ai(env).run(model, {
         messages: [{ role: "user", content: [{ type: "text", text: ask }, { type: "image_url", image_url: { url: dataUri(img) } }] }],
         max_tokens,
         temperature: 0,
@@ -353,7 +355,7 @@ async function inspect(env, img, checklist) {
     checklist.map((c, i) => `${i + 1}. ${c}`).join("\n");
   for (const model of splitModels(env.VISION_MODEL)) {
     try {
-      const r = await env.AI.run(model, {
+      const r = await ai(env).run(model, {
         messages: [{ role: "user", content: [{ type: "text", text: ask }, { type: "image_url", image_url: { url: dataUri(img) } }] }],
         max_tokens: 400,
         temperature: 0,
@@ -379,7 +381,7 @@ async function flux(env, prompt, refs = [], size = 1024, model = env.IMAGE_MODEL
   const fr = new Response(form);
   let out;
   try {
-    out = await env.AI.run(targetModel, { multipart: { body: fr.body, contentType: fr.headers.get("content-type") } });
+    out = await ai(env).run(targetModel, { multipart: { body: fr.body, contentType: fr.headers.get("content-type") } });
   } catch (e) {
     throwIfFatalAi(e);
     throw e;
@@ -412,7 +414,7 @@ async function gptImage(env, prompt, refs = [], model = env.IMAGE_MODEL, quality
   if (imgs.length) input.images = imgs;
   let out;
   try {
-    out = await env.AI.run(model, input);
+    out = await ai(env).run(model, input);
   } catch (e) {
     throwIfFatalAi(e);
     throw e;
@@ -454,7 +456,7 @@ export class BookWorkflow extends WorkflowEntrypoint {
           imageModel: pageModel,
           refModel,
           at: new Date().toISOString(),
-          usd: +(
+          usd: env.AI_PROVIDER === "local" ? 0 : +(
             cost.pages * PAGE_PRICE(pageModel) +
             cost.refs * (String(refModel || "").includes("klein-4b") ? 0.001 : 0.016) +
             cost.places * PAGE_PRICE(pageModel, "low") +

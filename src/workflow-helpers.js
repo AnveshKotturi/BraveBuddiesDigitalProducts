@@ -106,6 +106,25 @@ export function normaliseCharKeys(list, text = "", cast = CAST) {
   return out;
 }
 
+// Keep humanized toolkit tips well-shaped: {title, line} strings only.
+// Some models put the title under a wrong key ({" ": "Follow the light"}), so salvage any other string value.
+export function repairToolkit(raw, fallback = []) {
+  const items = (Array.isArray(raw) ? raw : [])
+    .map((t) => {
+      const title = String(t?.title ?? t?.name ?? "").trim();
+      const line = String(t?.line ?? t?.text ?? "").trim();
+      const extra = !title && line ? Object.values(t || {}).find((v) => typeof v === "string" && v.trim() && v !== line) : "";
+      return { title: title || String(extra || "").trim(), line };
+    })
+    .filter((t) => t.title && t.line)
+    .slice(0, 3);
+  if (items.length) return items;
+  return (Array.isArray(fallback) ? fallback : [])
+    .map((t) => ({ title: String(t?.title ?? "").trim(), line: String(t?.line ?? "").trim() }))
+    .filter((t) => t.title && t.line)
+    .slice(0, 3);
+}
+
 const PLACEHOLDER_RE =
   /^(none|n\/a|na|null|nothing|no\s+differences?(\s+found)?|all\s+(items?\s+)?(match(es)?|same|consistent|correct)|ok|good)\.?$/i;
 const SAME_RE =
