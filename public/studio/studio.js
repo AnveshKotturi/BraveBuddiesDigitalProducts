@@ -52,11 +52,11 @@ const isPaid = (o) => !o.test && o.amount > 0 && o.status && o.status !== "await
 
 function row(o, actions = "") {
   return `<div class="item"><div><b>${esc(o.title || `${o.child || "?"}'s book`)}</b>${o.test ? ' <span class="pill">TEST</span>' : ""}
-    <div class="meta">${esc(o.child)}, ${esc(o.age)} · ${esc(o.worry)} · ${esc(o.market || "")} · ${ago(o.updatedAt || o.at)}${o.costUsd != null ? ` · AI $${o.costUsd.toFixed(2)}${o.pageTries != null ? ` (${o.pageTries} page tries)` : ""}` : ""}${o.imageModel ? ` · ${esc(o.imageModel)}` : ""}${o.bookCheck ? ` · Book check: ${o.bookCheck.driftPages.length ? "drift on page " + o.bookCheck.driftPages.join(", ") : "all pages match"}` : ""}</div></div>
+    <div class="meta">${esc(o.child)}, ${esc(o.age)} · ${esc(o.worry)} · ${esc(o.market || "")} · ${ago(o.updatedAt || o.at)}${o.costUsd != null ? ` · AI $${o.costUsd.toFixed(2)}${o.pageTries != null ? ` (${esc(o.pageTries)} page tries)` : ""}` : ""}${o.imageModel ? ` · ${esc(o.imageModel)}` : ""}${o.bookCheck ? ` · Book check: ${o.bookCheck.driftPages.length ? "drift on page " + esc(o.bookCheck.driftPages.join(", ")) : "all pages match"}` : ""}</div></div>
     <div class="actions">${pill(o)}${o.pdfUrl ? `<a class="btn ghost" href="${esc(o.pdfUrl)}" target="_blank" rel="noopener">Open</a>` : ""}${actions}</div></div>`;
 }
 const list = (arr, fn, empty) => (arr.length ? arr.map(fn).join("") : `<div class="empty">${empty}</div>`);
-const reviewActions = (o) => `<button class="btn green" data-act="release" data-id="${o.id}">Send it</button><button class="btn ghost" data-act="hold" data-id="${o.id}">Hold</button>`;
+const reviewActions = (o) => `<button class="btn green" data-act="release" data-id="${esc(o.id)}">Send it</button><button class="btn ghost" data-act="hold" data-id="${esc(o.id)}">Hold</button>`;
 
 function totals(orders) {
   const paid = orders.filter(isPaid);
@@ -156,20 +156,20 @@ function renderMarketing() {
   $("#mktBookActs").innerHTML = (bk?.pdfUrl ? `<a class="btn ghost" href="${esc(bk.pdfUrl)}" target="_blank" rel="noopener">Open PDF</a>` : "") +
     (b.stage1 ? '<span class="pill ok">BOOK APPROVED</span>' : bk?.done ? ' <button class="btn green" data-act="mkt-approve" data-stage="1">Approve book</button>' : "") +
     (bk?.status === "failed" || b.date !== mkt.today ? ' <button class="btn ghost" data-act="mkt-demo" data-force="1">Make a new demo book</button>' : "");
-  $("#mktPages").innerHTML = (bk?.pages || []).map((u, i) => `<a href="${u}" target="_blank" rel="noopener"><img loading="lazy" src="${u}" alt="Page ${i + 1}"></a>`).join("") || `<div class="empty">Pages appear here as they are painted.</div>`;
+  $("#mktPages").innerHTML = (bk?.pages || []).map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(u)}" alt="Page ${i + 1}"></a>`).join("") || `<div class="empty">Pages appear here as they are painted.</div>`;
   const rendered = b.reels.every((r) => r.video);
   $("#mktS2Meta").textContent = !b.stage1 ? "Unlocks after you approve the book." : !rendered ? "Book approved. Reels are rendered on the laptop next (free)." : b.stage2 ? `Approved ${when(b.stage2)}. Auto-posting is not switched on yet, so nothing has gone out.` : "Check both reels and both posts, then approve.";
   $("#mktS2Acts").innerHTML = b.stage2 ? '<span class="pill ok">APPROVED</span>' : b.stage1 && rendered ? '<button class="btn green" data-act="mkt-approve" data-stage="2">Approve reels + posts</button>' : "";
   $("#mktReels").innerHTML = b.reels.map((r, i) => `<div class="media"><b>Reel ${i + 1} · ${esc(r.slot)} CET · IG + FB · hook: ${esc(r.hook)}</b>${r.video ? `<video controls playsinline preload="metadata" src="${esc(r.video)}"></video>` : `<div class="empty">Not rendered yet.</div>`}<pre>${esc(r.lines.join("\n") + "\n" + r.end)}</pre><span class="muted small">${esc(r.caption)}</span></div>`).join("");
-  $("#mktPosts").innerHTML = b.posts.map((x, i) => { const u = bk?.pages?.[x.page]; return `<div class="media"><b>FB post ${i + 1} · ${esc(x.slot)} CET</b>${u ? `<img src="${u}" alt="">` : `<div class="empty">Picture appears when page ${x.page + 1} is painted.</div>`}<pre>${esc(x.caption)}</pre></div>`; }).join("");
+  $("#mktPosts").innerHTML = b.posts.map((x, i) => { const u = bk?.pages?.[x.page]; return `<div class="media"><b>FB post ${i + 1} · ${esc(x.slot)} CET</b>${u ? `<img src="${esc(u)}" alt="">` : `<div class="empty">Picture appears when page ${x.page + 1} is painted.</div>`}<pre>${esc(x.caption)}</pre></div>`; }).join("");
 }
 
 // Retry for failed, stuck, queued or held books (paid or test); Cancel for running or queued ones.
 function orderActions(x) {
   const canRetry = (x.status === "failed" || x.status === "generating" || x.status === "queued" || x.review) && (x.test || x.amount > 0);
   const canCancel = x.status === "generating" || x.status === "queued";
-  return (canRetry ? ` <button class="btn ghost" data-act="retry" data-id="${x.id}">Retry</button>` : "") +
-    (canCancel ? ` <button class="btn ghost" data-act="cancel" data-id="${x.id}">Cancel</button>` : "");
+  return (canRetry ? ` <button class="btn ghost" data-act="retry" data-id="${esc(x.id)}">Retry</button>` : "") +
+    (canCancel ? ` <button class="btn ghost" data-act="cancel" data-id="${esc(x.id)}">Cancel</button>` : "");
 }
 
 function renderSystem() {
@@ -201,9 +201,20 @@ async function reloadApp() {
   }
 }
 
+async function loadMarketing() {
+  if (!key || view !== "marketing") return;
+  mkt = await api("/api/admin/marketing").catch(() => mkt);
+  if (data) render();
+  else renderMarketing();
+}
+
 async function load() {
   try {
-    [data, engine, mkt] = await Promise.all([api("/api/admin/summary"), api("/api/admin/engine").catch(() => null), api("/api/admin/marketing").catch(() => null)]);
+    [data, engine, mkt] = await Promise.all([
+      api("/api/admin/summary"),
+      api("/api/admin/engine").catch(() => null),
+      view === "marketing" ? api("/api/admin/marketing").catch(() => null) : Promise.resolve(mkt),
+    ]);
     $("#live").style.color = "var(--green)";
     render();
   } catch (e) {
@@ -219,11 +230,15 @@ function show(v) {
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.dataset.view !== v));
   $("#viewEyebrow").textContent = TITLES[v][0];
   $("#viewTitle").textContent = TITLES[v][1];
+  if (v === "marketing") loadMarketing();
 }
 
 function logout(msg) {
   localStorage.removeItem(KEY);
   key = "";
+  data = null;
+  engine = null;
+  mkt = null;
   $("#app").hidden = true;
   $("#login").hidden = false;
   $("#loginErr").textContent = msg || "";
@@ -306,8 +321,8 @@ document.addEventListener("click", async (e) => {
   }
 });
 
-setInterval(() => { if (key && !document.hidden) load(); }, 30000);
-document.addEventListener("visibilitychange", () => { if (key && !document.hidden) load(); });
+setInterval(() => { if (key && document.visibilityState === "visible") load(); }, 90000);
+document.addEventListener("visibilitychange", () => { if (key && document.visibilityState === "visible") load(); });
 if ("serviceWorker" in navigator) { const had = navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener("controllerchange", () => { if (had) location.reload(); }); }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/studio/sw.js", { scope: "/studio/" }).catch(() => {});
 if (key) start();

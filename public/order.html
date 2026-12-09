@@ -16,14 +16,14 @@
   const id = q.get("id") || "";
   const sid = q.get("session_id") || "";
   const box = document.getElementById("box");
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   async function tick() {
     let s;
-    try { s = await fetch(`/api/order/${id}?session_id=${encodeURIComponent(sid)}`, { cache: "no-store" }).then((r) => r.json()); } catch {}
+    try { s = await fetch(`/api/order/${encodeURIComponent(id)}?session_id=${encodeURIComponent(sid)}`, { cache: "no-store" }).then((r) => r.json()); } catch {}
     if (!s || s.error) { box.innerHTML = "<p>We couldn't find this order. Please check your link.</p>"; return; }
     const stale = s.status === "generating" && !s.review && Date.now() - new Date(s.updatedAt).getTime() > 10 * 60 * 1000;
     if (s.status === "ready") {
-      box.innerHTML = `<div style="font-size:56px">🌙🦊</div><h2>${esc(s.title || "Your book is ready")}</h2><p><a class="btn" href="${s.pdfUrl}" target="_blank" rel="noopener">Download the PDF</a></p><p class="muted">Save it to your phone or tablet, or print it at home. Sweet dreams!</p>`;
+      box.innerHTML = `<div style="font-size:56px">🌙🦊</div><h2>${esc(s.title || "Your book is ready")}</h2><p><a class="btn" href="${esc(s.pdfUrl)}" target="_blank" rel="noopener">Download the PDF</a></p><p class="muted">Save it to your phone or tablet, or print it at home. Sweet dreams!</p>`;
       return;
     }
     if (s.status === "failed" || stale) {

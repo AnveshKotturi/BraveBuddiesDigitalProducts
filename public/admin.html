@@ -15,7 +15,7 @@
     <p class="sub">Open each book, look at the flagged pages, then release it to the customer or hold it (you then remake or refund it in Stripe).</p>
     <form id="login" class="order" style="max-width:420px">
       <label for="k">Owner key</label>
-      <input id="k" type="text" autocomplete="off" />
+      <input id="k" type="password" autocomplete="off" />
       <button class="btn">Show queue</button>
     </form>
     <div id="list"></div>
@@ -24,7 +24,7 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   let key = sessionStorage.getItem("bbKey") || "";
   const call = (path, body) => fetch(path, { method: "POST", headers: { "x-admin-key": key, "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
   async function load() {
@@ -37,7 +37,7 @@
       <div class="card" style="margin-bottom:14px">
         <b>${esc(b.title || "Untitled")}</b> <span class="muted">· ${esc(b.at?.slice(0, 16).replace("T", " "))}</span>
         <p>Flagged picture pages: ${esc((b.flagged || []).map((n) => n === 0 ? "cover" : "page " + n).join(", "))}${b.stoppedEarly ? " (stopped after the first pages to save cost)" : ""}</p>
-        ${b.pdfUrl ? `<p><a href="${b.pdfUrl}" target="_blank" rel="noopener">Open the book</a></p>` : ""}
+        ${b.pdfUrl ? `<p><a href="${esc(b.pdfUrl)}" target="_blank" rel="noopener">Open the book</a></p>` : ""}
         <p>${b.pdfUrl ? `<button class="btn" data-a="release" data-id="${esc(b.id)}">Looks good: send to customer</button> ` : ""}
         <button class="btn" style="background:#e8e2d2" data-a="hold" data-id="${esc(b.id)}">Hold: I'll remake or refund</button></p>
       </div>`).join("");
