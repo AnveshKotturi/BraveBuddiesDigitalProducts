@@ -298,3 +298,11 @@ Stripe live/test mode beyond the key being set; a real payment; email/Resend dom
 - Unrelated junk in the repo root, NOT touched: `bbcf.zip` (gitignored), `ComponentTale/`, `TaleManager/`, `MiddlewareManager/`, `Ponytail/`, `functions/`, `index.js`, `imports.test.js`, `IDEA.md`, `.Rhistory`, `marketing/__pycache__/` — an old npm-style extraction (1985 timestamps). Suggest reviewing and removing.
 - Background services (studio :8001, Ollama :11434, Laptop AI :8000) were already running; only the jobs listed above were started.
 - claude-mem: observer still signed out; no claude-mem tool connected in this session, explicit save could not run either.
+
+## 2026-12-09 (evening): deploy-ideals check — production stays Workers AI, local stays opt-in
+
+- Live is still the 6 Dec build: newest deployment 6e63b3bb (2026-12-06 21:55 UTC); /studio/studio.js and /app.js hash-equal commit dea7461. The v2 + local-seam branch is NOT deployed.
+- Live version bindings (`wrangler versions view`): env.AI present; TEXT/VISION @cf models; IMAGE_MODEL and REF_MODEL @cf/black-forest-labs/flux-2-klein-4b; no AI_PROVIDER and no LOCAL_* vars; crons only "15 3 * * *". Demo book f665.../cost.json: klein 4B, $0.113.
+- Branch build (`wrangler deploy --dry-run`, no upload): same env.AI binding and @cf models, no AI_PROVIDER. `src/local.js` returns env.AI unless AI_PROVIDER=local; `wrangler.local.jsonc` sets it and has NO ai binding; cost.json is usd 0 only in local mode.
+- Added `tests/deploy-ideals.test.js` (imported in `tests/index.js`): fails the suite if production loses env.AI, gains AI_PROVIDER/LOCAL_* vars or a non-@cf FLUX default, or if the local config gains an ai binding. `npm test`: 58/58 pass.
+- Not checked: Stripe mode, email/Resend, Instagram connection, AI Gateway credits. No deploy, no paid call, nothing posted.
