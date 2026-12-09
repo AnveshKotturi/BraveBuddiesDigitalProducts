@@ -47,13 +47,105 @@ const state = (o) => {
   return ["Awaiting payment", ""];
 };
 const pill = (o) => { const [t, c] = state(o); return `<span class="pill ${c}">${esc(t)}</span>`; };
+const BUNDLE_LABELS = { single: ["1x", ""], pack2: ["2-pack", "info"], pack3: ["3-pack", "warn"], pack5: ["5-pack", "ok"], credit: ["credit", "info"] };
+function bundleInfo(o) {
+  if (o.bundle && BUNDLE_LABELS[o.bundle]) return BUNDLE_LABELS[o.bundle];
+  if (o.paidByCode) return BUNDLE_LABELS.credit;
+  if (o.bookCount > 1) return [`${o.bookCount}-pack`, "warn"];
+  if (!o.test) return BUNDLE_LABELS.single;
+  return null;
+}
+function bundlePill(o) {
+  const b = bundleInfo(o);
+  return b ? `<span class="pill ${b[1]}">${esc(b[0])}</span>` : "";
+}
+function utmInfo(o) {
+  if (!o.utm) return { label: "", detail: "" };
+  if (typeof o.utm === "string") {
+    const s = o.utm.trim();
+    return { label: s, detail: s };
+  }
+  const source = o.utm.source || o.utm.campaign || "";
+  const detail = [o.utm.source, o.utm.medium, o.utm.campaign, o.utm.content].filter(Boolean).join(" / ");
+  return { label: source, detail };
+}
 const isProblem = (o) => o.review || o.status === "failed";
 const isPaid = (o) => !o.test && o.amount > 0 && o.status && o.status !== "awaiting_payment";
 
 function row(o, actions = "") {
-  return `<div class="item"><div><b>${esc(o.title || `${o.child || "?"}'s book`)}</b>${o.test ? ' <span class="pill">TEST</span>' : ""}
-    <div class="meta">${esc(o.child)}, ${esc(o.age)} · ${esc(o.worry)} · ${esc(o.market || "")} · ${ago(o.updatedAt || o.at)}${o.costUsd != null ? ` · AI $${o.costUsd.toFixed(2)}${o.pageTries != null ? ` (${esc(o.pageTries)} page tries)` : ""}` : ""}${o.imageModel ? ` · ${esc(o.imageModel)}` : ""}${o.bookCheck ? ` · Book check: ${o.bookCheck.driftPages.length ? "drift on page " + esc(o.bookCheck.driftPages.join(", ")) : "all pages match"}` : ""}</div></div>
+  const bp = bundlePill(o);
+  const u = utmInfo(o);
+  return `<div class="item"><div><b>${esc(o.title || `${o.child || "?"}'s book`)}</b>${o.test ? ' <span class="pill">TEST</span>' : ""}${bp ? ` ${bp}` : ""}
+    <div class="meta">${esc(o.child)}, ${esc(o.age)} · ${esc(o.worry)} · ${esc(o.market || "")}${u.label ? ` · utm:${esc(u.label)}` : ""} · ${ago(o.updatedAt || o.at)}${o.costUsd != null ? ` · AI $${o.costUsd.toFixed(2)}${o.pageTries != null ? ` (${esc(o.pageTries)} page tries)` : ""}` : ""}${o.imageModel ? ` · ${esc(o.imageModel)}` : ""}${o.bookCheck ? ` · Book check: ${o.bookCheck.driftPages.length ? "drift on page " + esc(o.bookCheck.driftPages.join(", ")) : "all pages match"}` : ""}</div></div>
     <div class="actions">${pill(o)}${o.pdfUrl ? `<a class="btn ghost" href="${esc(o.pdfUrl)}" target="_blank" rel="noopener">Open</a>` : ""}${actions}</div></div>`;
+}
+
+function renderGoal(goal) {
+  const g = goal && typeof goal === "object" ? goal : {};
+  const targetCopies = Number(g.targetCopies) || 500;
+  const targetProfitPln = Number(g.targetProfitPln) || 10000;
+  const paidOrders = Number(g.paidOrders) || 0;
+  const copiesSold = Number(g.copiesSold) || 0;
+  const grossPln = Number(g.grossPln) || 0;
+  const estCostPln = Number(g.estCostPln) || 0;
+  const estProfitPln = Number(g.estProfitPln) || 0;
+  const copiesPct = Math.max(0, Math.min(100, Math.round((copiesSold / targetCopies) * 100)));
+  const profitPct = Math.max(0, Math.min(100, Math.round((Math.max(0, estProfitPln) / targetProfitPln) * 100)));
+  const fmtPln = (n) => `${Math.round(Number(n) || 0).toLocaleString("en")} PLN`;
+
+  $("#goalMeta").textContent = `${paidOrders} paid orders · Gross ${fmtPln(grossPln)} · Est. cost ${fmtPln(estCostPln)}`;
+
+  const byBundle = g.byBundle && typeof g.byBundle === "object" ? g.byBundle : {};
+  const bundleOrder = ["single", "pack2", "pack3", "pack5"];
+  const extraBundles = Object.keys(byBundle).filter((k) => !bundleOrder.includes(k));
+  const bundleChips = [...bundleOrder, ...extraBundles].map((k) => {
+    const raw = byBundle[k];
+    const lbl = BUNDLE_LABELS[k]?.[0] || k;
+    const orders = typeof raw === "number" ? raw : Number(raw?.orders) || 0;
+    const copies = typeof raw === "number" ? raw : Number(raw?.copies) || 0;
+    const gross = typeof raw === "object" && raw ? Number(raw.grossPln) || 0 : null;
+    const detail = orders > 0
+      ? `${orders} ord · ${copies} cp${gross != null ? ` · ${fmtPln(gross)}` : ""}`
+      : "0";
+    return `<span class="goal-chip${orders > 0 ? " active" : ""}"><b>${esc(lbl)}</b> ${esc(detail)}</span>`;
+  }).join("");
+
+  const byUtm = g.byUtm && typeof g.byUtm === "object" ? g.byUtm : {};
+  const utmEntries = Object.entries(byUtm)
+    .map(([src, raw]) => ({
+      src,
+      orders: typeof raw === "number" ? raw : Number(raw?.orders) || 0,
+      copies: typeof raw === "number" ? raw : Number(raw?.copies) || 0,
+      gross: typeof raw === "object" && raw ? Number(raw.grossPln) || 0 : null,
+    }))
+    .filter((x) => x.orders > 0 || x.copies > 0)
+    .sort((a, b) => b.copies - a.copies || b.orders - a.orders)
+    .slice(0, 6);
+
+  const utmChips = utmEntries.length
+    ? utmEntries
+        .map(
+          (x) =>
+            `<span class="goal-chip active"><b>${esc(x.src)}</b> ${esc(x.orders)} ord · ${esc(x.copies)} cp${x.gross != null ? ` · ${esc(fmtPln(x.gross))}` : ""}</span>`
+        )
+        .join("")
+    : `<span class="muted small">No attributed orders yet</span>`;
+
+  $("#goalPanel").innerHTML = `
+    <div class="goal-bars">
+      <div class="goal-meter">
+        <div class="goal-meter-head"><span>Copies sold</span><b>${esc(copiesSold.toLocaleString("en"))} / ${esc(targetCopies.toLocaleString("en"))} <span class="muted">(${esc(copiesPct)}%)</span></b></div>
+        <div class="goal-track"><div class="goal-fill" style="width:${copiesPct}%"></div></div>
+      </div>
+      <div class="goal-meter">
+        <div class="goal-meter-head"><span>Est. net profit</span><b>${esc(fmtPln(estProfitPln))} / ${esc(fmtPln(targetProfitPln))} <span class="muted">(${esc(profitPct)}%)</span></b></div>
+        <div class="goal-track"><div class="goal-fill green" style="width:${profitPct}%"></div></div>
+      </div>
+    </div>
+    <div class="goal-split">
+      <div><div class="eyebrow">BUNDLE MIX</div><div class="goal-chips">${bundleChips}</div></div>
+      <div><div class="eyebrow">TOP UTM SOURCES</div><div class="goal-chips">${utmChips}</div></div>
+    </div>`;
 }
 const list = (arr, fn, empty) => (arr.length ? arr.map(fn).join("") : `<div class="empty">${empty}</div>`);
 const reviewActions = (o) => `<button class="btn green" data-act="release" data-id="${esc(o.id)}">Send it</button><button class="btn ghost" data-act="hold" data-id="${esc(o.id)}">Hold</button>`;
@@ -85,6 +177,8 @@ function render() {
     ["AI cost / book", t.avgCost == null ? "–" : `$${t.avgCost.toFixed(2)}`, `estimate over ${t.costed} books`],
   ].map(([l, v, s]) => `<div class="kpi"><small>${l}</small><b>${esc(v)}</b><small>${esc(s)}</small></div>`).join("");
 
+  renderGoal(data.goal);
+
   const queue = [...review];
   const mb = mkt?.bundle;
   if (mb && (!mb.stage1 || !mb.stage2)) queue.unshift({ note: !mb.stage1 ? (mkt.book?.done ? "Today's demo book is ready for your approval." : "Today's demo book is being made.") : mb.reels.every((r) => r.video) ? "Today's reels and posts are ready for your approval." : "Book approved. Reels are being rendered.", goto: "marketing" });
@@ -97,7 +191,7 @@ function render() {
   const f = $("#orderFilter").value;
   const shown = o.filter((x) => f === "all" || (f === "paid" && isPaid(x)) || (f === "test" && x.test) || (f === "problem" && isProblem(x)));
   $("#orderTable").innerHTML = shown.length
-    ? `<table><tr><th>WHEN</th><th>CHILD</th><th>WORRY</th><th>MARKET</th><th>STATE</th><th class="num">PRICE</th><th class="num">AI COST</th><th></th></tr>${shown.map((x) => `<tr><td>${ago(x.at)}</td><td>${esc(x.child)} (${esc(x.age)})${x.test ? ' <span class="pill">TEST</span>' : ""}</td><td>${esc(x.worry)}</td><td>${esc(x.market)}</td><td>${pill(x)}</td><td class="num">${x.test ? "–" : money(x.amount, x.currency)}</td><td class="num">${x.costUsd == null ? "–" : "$" + x.costUsd.toFixed(2)}</td><td>${x.pdfUrl ? `<a href="${esc(x.pdfUrl)}" target="_blank" rel="noopener">PDF</a>` : ""}${orderActions(x)}</td></tr>`).join("")}</table>`
+    ? `<table><tr><th>WHEN</th><th>CHILD</th><th>WORRY</th><th>BUNDLE</th><th>UTM</th><th>MARKET</th><th>STATE</th><th class="num">PRICE</th><th class="num">AI COST</th><th></th></tr>${shown.map((x) => { const u = utmInfo(x); return `<tr><td>${ago(x.at)}</td><td>${esc(x.child)} (${esc(x.age)})${x.test ? ' <span class="pill">TEST</span>' : ""}</td><td>${esc(x.worry)}</td><td>${bundlePill(x) || "–"}</td><td>${u.label ? `<span class="utm-tag" title="${esc(u.detail)}">${esc(u.label)}</span>` : '<span class="muted">–</span>'}</td><td>${esc(x.market || "–")}</td><td>${pill(x)}</td><td class="num">${x.test ? "–" : x.bundle === "credit" || x.paidByCode ? "credit" : money(x.amount, x.currency)}</td><td class="num">${x.costUsd == null ? "–" : "$" + x.costUsd.toFixed(2)}</td><td>${x.pdfUrl ? `<a href="${esc(x.pdfUrl)}" target="_blank" rel="noopener">PDF</a>` : ""}${orderActions(x)}</td></tr>`; }).join("")}</table>`
     : `<div class="empty">No orders match.</div>`;
 
   $("#reviewList").innerHTML = list(review, (x) => row(x, reviewActions(x)), "No books are waiting for review.");
@@ -116,6 +210,8 @@ function render() {
     ["AI cost / book", t.avgCost == null ? "–" : `$${t.avgCost.toFixed(2)}`, "estimate"],
     ["Stripe fees", "see Stripe", "≈1.5–3.25% + fixed"],
   ].map(([l, v, s]) => `<div class="kpi"><small>${l}</small><b>${esc(v)}</b><small>${esc(s)}</small></div>`).join("");
+
+  renderGoal(data.goal);
   const mk = {};
   for (const x of t.paid) { const k = x.market || "?"; mk[k] = mk[k] || { n: 0, a: 0, c: x.currency }; mk[k].n++; mk[k].a += x.amount; }
   $("#byMarket").innerHTML = Object.keys(mk).length
@@ -188,7 +284,7 @@ function renderSystem() {
     (errs.length ? errs.map((x) => item(`${esc(x.child || "?")} · ${ago(x.updatedAt || x.at)}`, esc(x.error), orderActions(x))).join("") : item("Workflow errors", "None in recent books.", ""));
   $("#keys").innerHTML = e
     ? (e.canSetKeys ? "" : item("Key editing is off", "One-time setup: in Cloudflare, My Profile, API Tokens, create a token with only Account / Workers Scripts / Edit for this account. Then run <code>npx.cmd wrangler secret put CF_API_TOKEN</code> in the project folder and paste it.", "")) +
-      e.keys.map((k) => item(esc(k.name), esc(k.label), `<span class="pill ${k.set ? "ok" : "bad"}">${k.set ? "SET" : "MISSING"}</span>${e.canSetKeys ? ` <button class="btn ghost" data-act="key" data-name="${k.name}">${k.set ? "Replace" : "Add"}</button>` : ""}`)).join("")
+      e.keys.map((k) => item(esc(k.name), esc(k.label), `<span class="pill ${k.set ? "ok" : "bad"}">${k.set ? "SET" : "MISSING"}</span>${e.canSetKeys ? ` <button class="btn ghost" data-act="key" data-name="${esc(k.name)}">${k.set ? "Replace" : "Add"}</button>` : ""}`)).join("")
     : "";
 }
 
