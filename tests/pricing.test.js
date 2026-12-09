@@ -1,6 +1,6 @@
 ﻿import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MARKETS, marketForCountry } from "../src/pricing.js";
+import { MARKETS, marketForCountry, displayMarket, saleBlocked } from "../src/pricing.js";
 
 const EU_COUNTRIES = [
   "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU",
@@ -54,4 +54,27 @@ test("every market returned by marketForCountry exists in MARKETS", () => {
   for (const c of ["PL", "DE", "FR", "US", "CA", "AU", "NZ", "GB", "ZZ", ""]) {
     assert.ok(MARKETS[marketForCountry(c)], `unmapped market for ${c}`);
   }
+});
+
+test("displayMarket never shows the PL market (sell worldwide except Poland)", () => {
+  assert.equal(displayMarket("PL"), "EU");
+  assert.equal(displayMarket("pl"), "EU");
+  assert.equal(displayMarket("DE"), "EU");
+  assert.equal(displayMarket("US"), "US");
+  assert.equal(displayMarket("CA"), "CA");
+  assert.equal(displayMarket("AU"), "AU");
+  assert.equal(displayMarket(undefined), "EU");
+});
+
+test("saleBlocked: PL visitors and PL-market orders are blocked unless SELL_PL=on", () => {
+  assert.equal(saleBlocked("PL", "EU", {}), true, "visitor in Poland");
+  assert.equal(saleBlocked("pl", null, {}), true, "case-insensitive");
+  assert.equal(saleBlocked("DE", "PL", {}), true, "PL market order from abroad");
+  assert.equal(saleBlocked("PL", "PL", {}), true, "both");
+  assert.equal(saleBlocked("PL", "EU", { SELL_PL: "on" }), false, "SELL_PL=on lifts the block");
+  assert.equal(saleBlocked("PL", "PL", { SELL_PL: "on" }), false, "SELL_PL=on lifts everything");
+  assert.equal(saleBlocked("PL", "EU", { SELL_PL: "off" }), true, "explicit off enforces");
+  assert.equal(saleBlocked("US", "US", {}), false, "US unaffected");
+  assert.equal(saleBlocked("DE", "EU", {}), false, "EU unaffected");
+  assert.equal(saleBlocked(undefined, "EU", {}), false, "unknown visitor allowed");
 });

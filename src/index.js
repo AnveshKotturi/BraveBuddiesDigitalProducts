@@ -140,14 +140,17 @@ export default {
     }
 
     if (p === "/api/config") {
-      const market = marketForCountry(req.cf?.country);
-      const bundlesByMarket = Object.fromEntries(Object.keys(MARKETS).map((k) => [k, bundlesForMarket(k)]));
+      const sellPl = env.SELL_PL === "on";
+      const market = sellPl ? marketForCountry(req.cf?.country) : displayMarket(req.cf?.country);
+      const marketKeys = Object.keys(MARKETS).filter((k) => sellPl || k !== "PL");
+      const bundlesByMarket = Object.fromEntries(marketKeys.map((k) => [k, bundlesForMarket(k)]));
       const hasSample = Boolean(await env.BOOKS.head("social/sample.json"));
       return json({
         market,
-        markets: MARKETS,
-        bundles: bundlesByMarket[market],
+        markets: Object.fromEntries(marketKeys.map((k) => [k, MARKETS[k]])),
+        bundles: bundlesByMarket[market] || bundlesByMarket.EU,
         bundlesByMarket,
+        sellable: !saleBlocked(req.cf?.country, null, env),
         hasSample,
         worries: Object.entries(WORRIES).map(([key, w]) => ({ key, label: w.label })),
         open: Boolean(env.STRIPE_SECRET_KEY),
@@ -217,6 +220,8 @@ export default {
       if ((await engineConfig(env)).paused) return json({ error: "We're taking a short break from making books. Please come back in a little while." }, 503);
       const v = validateOrder(await req.json().catch(() => ({})));
       if (!v.ok) return json({ error: v.error }, 400);
+      if (saleBlocked(req.cf?.country, v.order.market, env))
+        return json({ error: "Brave Buddies isn't available in Poland for now — sorry, and see you soon!" }, 403);
       const id = newId();
       const bp = bundlePrice(v.order.market, v.order.bundle);
       const extraCredits = bp.books - 1;

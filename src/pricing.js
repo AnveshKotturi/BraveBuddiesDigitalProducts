@@ -74,6 +74,22 @@ export function marketForCountry(country) {
   return "EU";
 }
 
+// Selling policy: Brave Buddies sells worldwide EXCEPT Poland. Polish visitors see
+// the international (EU) market and cannot check out. Set secret SELL_PL=on to lift
+// the block temporarily (e.g. testing your own checkout from Poland), SELL_PL=off or
+// absent to enforce it.
+export function displayMarket(country) {
+  const c = (country || "").toUpperCase();
+  return c === "PL" ? "EU" : marketForCountry(c);
+}
+
+export function saleBlocked(countryCode, marketCode, env) {
+  if (env && env.SELL_PL === "on") return false;
+  const c = String(countryCode || "").toUpperCase();
+  const m = String(marketCode || "").toUpperCase();
+  return c === "PL" || m === "PL";
+}
+
 function formatSmallest(amountSmallest, currency) {
   const major = amountSmallest / 100;
   if (currency === "pln") {

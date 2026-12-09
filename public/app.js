@@ -80,6 +80,15 @@
   const form = $("orderForm");
   if (!form) return;
 
+  if (cfg.sellable === false) {
+    const notice = document.createElement("p");
+    notice.style.cssText =
+      "margin:14px 0;padding:10px 14px;border-radius:10px;background:rgba(255,200,80,.12);border:1px solid rgba(255,200,80,.35);font-size:14px";
+    notice.textContent =
+      "Heads up: Brave Buddies isn't available in Poland for now — we sell worldwide (outside Poland).";
+    form.parentNode.insertBefore(notice, form);
+  }
+
   $("worryChips").innerHTML = (cfg.worries || [])
     .map((w) => `<span class="chip">${esc(w.label)}</span>`)
     .join("");
