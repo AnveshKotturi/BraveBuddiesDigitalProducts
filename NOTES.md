@@ -326,7 +326,7 @@ Stripe live/test mode beyond the key being set; a real payment; email/Resend dom
 
 ### Disk (freed 10.2G → 87G free; ~77G)
 - Done: Temp cleared; Recycle Bin emptied; `brave-buddies-clone`, `C:\DRIVER` + `C:\Drivers` (duplicates), GTA IV+V repacks recycled + bin emptied. Verified gone.
-- **Held for decisions:** `forge-studio` 66G (local image+video studio, engine/ holds models — relevant to $0 video), `pinokio` 9.2G (wan/wan2gp video apps), laptop-ai HF cache 41G (prunable only after model inventory). Hibernation 9.5G: needs Anvesh to run `powercfg /h off` as admin.
+- **Held for decisions:** `forge-studio` 66G (local image+video studio, engine/ holds models). **RESOLVED: KEPT — tested working 2026-12-09** (SDXL image ~40s render + LTX video ~3min, both $0; fixed its no-preset crash + port collision with C:\Users\anves\ComfyUI, repointed to ComfyUI port 8189; studio runs at 127.0.0.1:7800). `pinokio` 9.2G: **RESOLVED — Wan apps (`wan.git`, `wan2gp-amd`) removed as redundant (forge ships WAN 2.2 5B + model), uv/app caches cleared; core kept (454M).** laptop-ai HF cache 41G still unpruned (models in use). Hibernation 9.5G: needs Anvesh to run `powercfg /h off` as admin. Disk: 10.2G → 96G free so far.
 - Scans for Windows/PF/AppData still running at handoff.
 
 ### Still needs Anvesh
