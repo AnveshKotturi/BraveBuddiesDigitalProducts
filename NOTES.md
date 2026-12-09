@@ -255,3 +255,46 @@ Two-wave parallel swarm (8 workers across Wave 1 & Wave 2), merged cleanly with 
 1. Confirm "Trust author and enable plugins" in Obsidian (if prompted) and refresh MCP Servers in Antigravity (`C:\Users\anves\Projects\obsidian-memory` is synced).
 2. Give "go" to `npx.cmd wrangler deploy` (`v2` branch + `v2.1` tag are on GitHub), confirm Stripe mode & Resend `dreamtale.store` DNS, rotate `ADMIN_KEY` (since `?key=` was used earlier), re-auth IG via the new nonce login link (to grant insights scopes), run 1 FLUX.2 klein test book, and set `POSTING_ENABLED=on` only when ready to auto-post.
 3. Legal check before crossing **10,813.50 PLN/quarter** gross revenue (Poland 2026 unregistered activity cap; see `marketing/LAUNCH-PLAYBOOK.md`).
+
+## 2026-12-09 19:45 CET: Free local pipeline built + free reels verified ($0), toolkit fix (branch claude/project-thread-caa8uo, NOT deployed)
+
+Asked by Anvesh: make everything work, run rigorous testing on the free versions first, no money on producing videos. Everything below was free: no deploy, no paid call, no post, nothing left running.
+
+### Checked now (read-only or $0)
+- Live is still the 6 Dec build: `/studio/studio.js` and `/app.js` hash byte-for-byte equal to commit dea7461 (6 Dec 15:52 UTC); newest Cloudflare deployment remains 6e63b3bb (6 Dec 21:55 UTC). The asset diff vs this branch is exactly the un-deployed v2 work.
+- `/api/config` (live): keys are only `market, markets, open, seller, worries` — `open: true`, seller set, and NO bundle data (the live build predates bundles/UTM/sample; those are v2-only). Secrets (names only): ADMIN_KEY, EMAIL_FROM, IG_APP_SECRET, RESEND_API_KEY, SITE_URL, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET. IG_APP_ID still a plain dashboard var; CF_API_TOKEN absent.
+- `npm test`: 57/57 offline tests pass (48 existing + 8 local-shim + 1 repairToolkit).
+- Local worker (`wrangler dev -c wrangler.local.jsonc`, NO `ai` binding by design): boots in ~6 s; routes return expected codes (summary 200 with key / 403 without, marketing `{bundle:null}`, credit/redeem 404/400, checkout 503 without Stripe, unsigned webhook 503, unknown order/demo-page 404); `POST /api/admin/test-book` started a real local Workflow (status "generating / Writing the story"). Wrangler was stopped afterwards.
+- Free text pipeline, real `BookWorkflow` on qwen3:8b through the new local shim: all four steps accepted at their own gates; measured story 169.9 s, humanize 60.5 s, art-direction 181.8 s, brief-check 129.2 s (~9 min total); `cost.json` `usd: 0`. Output: "Mila and the Starry Night", 12 pages, cast Juniper/Otis/Luna + Grandpa Willow, 2 places, 3 props. Stopped by design before the first cast picture.
+- Free vision, qwen3-vl:4b through the shim: valid JSON in 10 s — "A girl with curly hair is lying in bed, holding a cat, in a cozy bedroom decorated with stars on the walls, a window showing a moon, and shelves with books and toys." (qwen3-vl:4b ignores `think:false`; without the shim's new `/no_think` prefix + token headroom the answer is cut off/empty.)
+- Free reels: both bundle reels rendered locally by `marketing/reel.py` from demo book pages fetched via `/demo-page/...`: 1080x1920 H.264/yuv420p 30 fps + silent AAC, 16.000 s each, 3,671,916 and 3,677,039 bytes, faststart (moov before mdat). Frames inspected: text cards clean, character/room consistent; minor content pairing note (reel 2's page-8 caption names the owl/moth while that frame mainly shows the girl + cat + stars). Files copied to `marketing/test/reel1.mp4` and `reel2.mp4` (gitignored). Nothing uploaded or posted.
+- Free picture, Z-Image Turbo through the shim (`node tools/local-run/image-test.mjs`): 768x768 RGB PNG in 372 s cold including model load (937,720 bytes; quicker than the 7 Dec 12-16 min estimate because 768px is cheaper), coherent with no artifacts. Saved at `tools/local-run/out/zimage-test.png` (copy in `marketing/test/`).
+- Demo book pages still served (200 image/jpeg, ~800-890 KB each for n = 0,2,3,5,6,8,10,11). A 0-byte reading with `curl -o /dev/null` is a git-bash quirk, not a server bug.
+- Engine state: `config/engine.json` absent in R2, so the live engine is RUNNING and checkouts are open.
+
+### Built (on branch; nothing deployed)
+- `src/local.js` — the AI seam: `ai(env).run()` returns `env.AI` unless `AI_PROVIDER=local`, then Ollama text/vision + studio `/image` (multipart flux and gpt-image-style JSON parsed; prompt clipped to the studio's 4000-char cap; refs dropped because Z-Image takes none). Production behavior unchanged when the var is unset.
+- `wrangler.local.jsonc` (no `ai` binding) + `.dev.vars` dummy ADMIN_KEY (gitignored).
+- `tools/local-run/`: `run.mjs` harness (real BookWorkflow, module stubs, fake R2 on disk, stop-before list, step JSONs + summary in `out/`, gitignored), hooks/resolve-hook/stubs, `image-test.mjs`, `vision-test.mjs`. `npm run local:book`.
+- `repairToolkit()` in `src/workflow-helpers.js` + test: the humanize pass let a malformed toolkit tip through (`{" ": "Follow the light", "line": ...}`); the PDF would print "undefined: Follow the light...". Now repaired (wrong-key salvage) or drafts used.
+- `package.json`: `type=module` + `local:book` script; `.gitignore`: `tools/local-run/out/`.
+
+### Found but not fixed (free-model quality; cloud models untouched)
+- qwen3:8b misses the age-5 length brief: 14-25 words/page vs 40-55 (248 vs ~550 words). No length enforcement in the workflow.
+- Humanizer rule breaks in the sample: "whispered" x2 (allowed once); 6/12 pages open with "Mila"; art director reused "from the doorway" 8/12.
+- Local limits by design: no reference pictures (consistency lost), hours per book, one model in VRAM.
+
+### Not checked
+Stripe live/test mode beyond the key being set; a real payment; email/Resend domain; the Instagram connection; AI Gateway credit balance; shared YouTube spend. IG login re-auth still pending.
+
+### Needs Anvesh
+1. Go for `npx.cmd wrangler deploy` of v2 (tag v2.1 is on GitHub) — the deploy is free; then rotate ADMIN_KEY, re-auth IG via the nonce login link; `POSTING_ENABLED` stays off until he says on. Note: engine running + orders open means customers can order on the new build the moment it is live.
+2. Video: the $0 path is proven (local ffmpeg reels). The two preview reels are in `marketing/test/` (gitignored); a fresh demo book on FLUX.2 klein would cost ~$0.11 and needs his go — the current demo book is held by release review, so its pages are sample-grade.
+3. Optional: decide whether to try a full local book (`npm run local:book -- --stop=`, hours of GPU) or a cloud test book (~$0.11 / ~15 min) once deployed.
+
+### What this session touched
+- Repo: files above, committed locally only (push blocked by the Git credential window; commit not on origin at handoff time).
+- Machine: `wrangler dev` on :8787 started and killed; free Ollama/studio jobs ran on the laptop GPU; one Z-Image test picture (768x768, studio default 9 steps) requested; nothing left running.
+- Unrelated junk in the repo root, NOT touched: `bbcf.zip` (gitignored), `ComponentTale/`, `TaleManager/`, `MiddlewareManager/`, `Ponytail/`, `functions/`, `index.js`, `imports.test.js`, `IDEA.md`, `.Rhistory`, `marketing/__pycache__/` — an old npm-style extraction (1985 timestamps). Suggest reviewing and removing.
+- Background services (studio :8001, Ollama :11434, Laptop AI :8000) were already running; only the jobs listed above were started.
+- claude-mem: observer still signed out; no claude-mem tool connected in this session, explicit save could not run either.
