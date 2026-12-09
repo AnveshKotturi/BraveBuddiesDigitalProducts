@@ -76,11 +76,13 @@ Every reel and post must tell the viewer exactly where to buy, and every visit m
 ## Producing one
 
 ```
-python marketing/reel_v2.py <spec.json> <out.mp4>
+python marketing/reel_v2.py <spec.json> <out.mp4> [--drive]
 ```
 
-Spec: scenes of type `hook` (text, vo), `scene` (img, line, vo, reveal true/false), `end`
-(img, line1, line2, vo); `pages_dir` points at the page images (fetch demo pages from
-`/demo-page/<demoBookId>/<n>`). Needs the studio server on `127.0.0.1:8001` for the voice.
-Render time ≈ 3–5 min for a 22 s reel on the laptop (frames are piped straight into ffmpeg).
-Sample spec: `marketing/reels/reel1-lantern.json`.
+Add `--drive` to push the finished reel straight to `Brave Buddies/reels` in Google Drive
+(`marketing/drive_sync.py`; auth via the google-workspace skill). Spec: scenes of type `hook`
+(text, vo), `scene` (img, line, vo, reveal true/false), `end` (img, line1, line2, url, vo);
+`pages_dir` points at the page images (fetch demo pages from `/demo-page/<demoBookId>/<n>`, or
+`python marketing/drive_sync.py` to pull them back from Drive). Needs the studio server on
+`127.0.0.1:8001` for the voice. Render time ≈ 3–5 min for a 22 s reel on the laptop (frames are
+piped straight into ffmpeg). Sample spec: `marketing/reels/reel1-lantern.json`.

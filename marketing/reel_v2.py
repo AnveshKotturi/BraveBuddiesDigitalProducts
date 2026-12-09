@@ -575,6 +575,11 @@ def main(spec_path, out_path):
     if rc != 0:
         sys.exit(f"ffmpeg failed rc={rc}")
     print("wrote", out_path, f"({nframes} frames, {total:.1f}s)")
+    if "--drive" in sys.argv:
+        subprocess.run(
+            [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "drive_sync.py"), "push", out_path, "--to", "reels"],
+            check=False,
+        )
 
 
 if __name__ == "__main__":
