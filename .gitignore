@@ -5,3 +5,6 @@ node_modules/
 *.zip
 *.log
 src/*.bak.js
+marketing/test/
+marketing/reels/pages/
+tools/local-run/out/

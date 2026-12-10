@@ -28,6 +28,7 @@
     <div class="brand"><span class="dot"></span>Brave Buddies<small>Studio</small></div>
     <nav>
       <button class="nav-item active" data-view="overview">Overview</button>
+      <button class="nav-item" data-view="marketing">Marketing <span class="count" id="navMkt"></span></button>
       <button class="nav-item" data-view="orders">Orders</button>
       <button class="nav-item" data-view="review">Review <span class="count" id="navReview"></span></button>
       <button class="nav-item" data-view="agents">Agents</button>
@@ -48,11 +49,25 @@
 
     <section class="view" data-view="overview">
       <div class="kpis" id="kpis"></div>
+      <article class="panel goal-panel">
+        <div class="ph row">
+          <div><p class="eyebrow">2-WEEK SALES GOAL</p><h2>500 copies &amp; 10,000 PLN net profit</h2></div>
+          <span class="muted small" id="goalMeta"></span>
+        </div>
+        <div id="goalPanel"></div>
+      </article>
       <div class="grid2">
         <article class="panel"><div class="ph"><p class="eyebrow">DECISION QUEUE</p><h2>Ready for you</h2></div><div id="queue"></div></article>
         <article class="panel"><div class="ph"><p class="eyebrow">ACTIVE WORK</p><h2>Books being made</h2></div><div id="active"></div></article>
       </div>
       <article class="panel"><div class="ph"><p class="eyebrow">INBOX</p><h2>Recent activity</h2></div><div id="activity"></div></article>
+    </section>
+
+    <section class="view" data-view="marketing" hidden>
+      <article class="panel"><div class="ph row"><div><p class="eyebrow">STAGE 1 · BOOK</p><h2 id="mktBookTitle">Today's demo book</h2><p class="muted" id="mktBookMeta"></p></div><div class="actions" id="mktBookActs"></div></div>
+        <div class="thumbs" id="mktPages"></div></article>
+      <article class="panel"><div class="ph row"><div><p class="eyebrow">STAGE 2 · REELS + POSTS</p><h2>Instagram + Facebook, 08:00 and 19:30</h2><p class="muted" id="mktS2Meta"></p></div><div class="actions" id="mktS2Acts"></div></div>
+        <div class="grid2" id="mktReels"></div><div class="grid2" id="mktPosts" style="margin-top:18px"></div></article>
     </section>
 
     <section class="view" data-view="orders" hidden>

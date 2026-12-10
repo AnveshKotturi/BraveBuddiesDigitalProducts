@@ -1,0 +1,47 @@
+{
+  "_note": "Sample spec for the Lanternlight style (reel 1 rebuilt). Pages: drop the demo-book page images into marketing/reels/pages/ (fetch from /demo-page/<demoBookId>/<n>). Lines come from plan() in src/marketing.js — keep captions humanized.",
+  "studio": "http://127.0.0.1:8001",
+  "voice": "serena",
+  "pages_dir": "pages",
+  "scenes": [
+    {
+      "type": "hook",
+      "secs": 2.6,
+      "text": "Leave the light on. Please.",
+      "vo": "Leave the light on. Please."
+    },
+    {
+      "type": "scene",
+      "secs": 4.8,
+      "img": "page3.jpg",
+      "reveal": true,
+      "line": "Every night, Mila asked us to leave the light on.",
+      "vo": "Every night, Mila asked us to leave the light on."
+    },
+    {
+      "type": "scene",
+      "secs": 4.8,
+      "img": "page0.jpg",
+      "reveal": false,
+      "line": "Then a little fox with a lantern turned up in her story.",
+      "vo": "Then a little fox with a lantern turned up in her story."
+    },
+    {
+      "type": "scene",
+      "secs": 4.4,
+      "img": "page11.jpg",
+      "reveal": false,
+      "line": "By the last page the dark felt different.",
+      "vo": "By the last page, the dark felt different."
+    },
+    {
+      "type": "end",
+      "secs": 5.6,
+      "img": "page3.jpg",
+      "line1": "The book has her name, her worry, and a girl drawn to look like her.",
+      "line2": "Your child's name. Their worry. Ready in about 15 minutes.",
+      "url": "brave-buddies.anveshkotturi.workers.dev",
+      "vo": "The book has her name, her worry, and a girl drawn to look like her."
+    }
+  ]
+}

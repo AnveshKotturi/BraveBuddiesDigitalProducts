@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Brave Buddies: personalised bedtime books for little worries</title>
-<meta name="description" content="A picture book starring your child and a cast of woodland friends who help with one real worry: the dark, a new sibling, nursery, the doctor and more. Ready in minutes." />
+<meta name="description" content="A 32-page picture book starring your child and a cast of woodland friends who help with one real worry: the dark, a new sibling, nursery, the doctor and more. Ready in about 10–15 minutes." />
 <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
@@ -18,7 +18,7 @@
       <h1>A bedtime book where your child is the brave one.</h1>
       <p class="lead">Tell us your child's name and the one thing that worries them. The dark, a new baby, nursery, the dentist. Twelve woodland friends from Willowbrook Hollow help them through it, in a picture book made just for them.</p>
       <a class="btn" href="#order">Make their book</a>
-      <span class="price-tag" id="heroPrice">PDF ready in minutes</span>
+      <span class="price-tag" id="heroPrice">PDF ready in about 10–15 minutes</span>
     </div>
     <div class="night">
       <div class="stars"></div>
@@ -29,11 +29,26 @@
 
   <section id="how">
     <h2>How it works</h2>
-    <p class="sub">Two minutes for you. About ten minutes for us.</p>
+    <p class="sub">Two minutes for you. About 10–15 minutes for us.</p>
     <div class="steps">
       <div class="card"><div class="n">1</div><b>Tell us about your child</b><p>Name, age, what they love, and the worry to help with.</p></div>
-      <div class="card"><div class="n">2</div><b>We make the book</b><p>A brand-new 10-page story with pictures painted for your child, not a template with a name swapped in.</p></div>
+      <div class="card"><div class="n">2</div><b>We make the book</b><p>A brand-new 32-page square picture book (12 illustrated story spreads, cover, cast portraits, child portrait title page, dedication, and Brave Toolkit) painted for your child, not a template with a name swapped in.</p></div>
       <div class="card"><div class="n">3</div><b>Read it tonight</b><p>Download the PDF to read on a tablet or print at home. Keep it forever.</p></div>
+    </div>
+  </section>
+
+  <section id="sampleSection" class="sample" hidden>
+    <div class="sample-head">
+      <div>
+        <p class="sample-kicker">REAL SAMPLE BOOK</p>
+        <h2 id="sampleTitle">Peek inside a real Brave Buddies book</h2>
+        <p class="sub">A real 32-page square picture book painted and written from scratch.</p>
+      </div>
+      <a class="btn" href="#order">Make one for your child</a>
+    </div>
+    <div class="sample-layout">
+      <div class="sample-cover" id="sampleCover"></div>
+      <div class="sample-pages" id="samplePages"></div>
     </div>
   </section>
 
@@ -93,11 +108,27 @@
         <div class="hint">We never ask for photos of your child.</div>
       </div>
       <div><label for="d">Dedication (optional)</label><textarea id="d" name="dedication" maxlength="140" placeholder="For Maya, the bravest girl we know. Love, Mum &amp; Dad"></textarea></div>
-      <div class="row"><div><label for="m">Price</label><select id="m" name="market"></select></div></div>
+      <div class="row"><div><label for="m">Market &amp; currency</label><select id="m" name="market"></select></div></div>
+      <div class="bundle-wrap" id="bundleWrap">
+        <label>Choose your book bundle</label>
+        <div class="bundle-grid" id="bundleGrid" role="radiogroup" aria-label="Book bundles"></div>
+        <div class="hint bundle-note">Make your first book right now. Extra books arrive as a prepaid code you can use anytime for siblings, gifts, or new worries.</div>
+      </div>
       <label class="check plain">
         <input type="checkbox" name="consent" required />
         <span>I want my book made straight away. I understand that because it's personalised digital content made right after payment, I lose my 14-day right to withdraw once it's delivered. I agree to the <a href="/terms.html">terms</a>.</span>
       </label>
+      <div class="redeem-box">
+        <button type="button" class="redeem-toggle" id="redeemToggle" aria-expanded="false" aria-controls="redeemPanel">Have a bundle or gift code?</button>
+        <div class="redeem-panel" id="redeemPanel" hidden>
+          <div class="redeem-row">
+            <input type="text" id="creditCode" maxlength="16" placeholder="BB-XXXX-XXXX" autocomplete="off" spellcheck="false" aria-label="Bundle or gift code" />
+            <button type="button" class="btn btn-sm" id="applyCodeBtn">Apply</button>
+            <button type="button" class="redeem-clear" id="clearCodeBtn" hidden>Remove</button>
+          </div>
+          <div class="credit-status" id="creditStatus" hidden></div>
+        </div>
+      </div>
       <div class="err" id="err" hidden></div>
       <div><button class="btn" id="payBtn">Make the book</button></div>
     </form>
@@ -105,8 +136,8 @@
 
   <section class="faq">
     <h2>Questions</h2>
-    <details><summary>What exactly do I get?</summary><p>A PDF picture book: a cover, 10 illustrated story pages and a sleepy ending, plus your own dedication if you add one. It's made for your child, so no two books are the same.</p></details>
-    <details><summary>How fast is it?</summary><p>Usually 5 to 10 minutes after payment. Every picture is checked before it goes into the book. Keep the page open and the download button appears there.</p></details>
+    <details><summary>What exactly do I get?</summary><p>A 32-page square picture book PDF: a cover, cast portraits, child portrait title page, your dedication, 12 illustrated story spreads, a sleepy ending, and a Brave Toolkit. It's made for your child, so no two books are the same.</p></details>
+    <details><summary>How fast is it?</summary><p>Usually about 10–15 minutes after payment. Every picture is checked before it goes into the book. Keep the page open and the download button appears there.</p></details>
     <details><summary>Is it made with AI?</summary><p>Yes. The story and the pictures are created with AI, following strict rules for calm, kind, age-appropriate content. We never use photos of your child.</p></details>
     <details><summary>Is this therapy?</summary><p>No. It's a gentle bedtime story with simple ideas children can copy, like slow breathing or a brave word. For ongoing fears, please talk to your doctor or a child specialist.</p></details>
     <details><summary>Can I print it?</summary><p>Yes, as many copies as you like for your family.</p></details>

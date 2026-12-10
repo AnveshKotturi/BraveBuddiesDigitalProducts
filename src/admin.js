@@ -1,7 +1,9 @@
 // Owner controls for /studio: engine pause/resume, retry/cancel a book, health, and write-only key management.
 import { getJson, putJson } from "./store.js";
+import { createAdminCredit } from "./bundles.js";
 
 const json = (d, s = 200) => Response.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
+const ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
 
 // Keys the shop needs. Values are never read back, logged or stored outside Cloudflare secrets.
 export const KEYS = [
@@ -18,6 +20,7 @@ export const engineConfig = async (env) => (await getJson(env, "config/engine.js
 
 // Starts (or queues, when paused) the workflow for an order. Instance id is stored so the studio can cancel it.
 export async function launch(env, id, email, instanceId = id) {
+  if (email) await putJson(env, `orders/${id}/email.json`, { email }); // read by /api/admin/release
   const eng = await engineConfig(env);
   if (eng.paused) {
     await putJson(env, `orders/${id}/status.json`, { status: "queued", step: "Waiting: engine paused" });
@@ -30,6 +33,25 @@ export async function launch(env, id, email, instanceId = id) {
   return "started";
 }
 
+// Constant-time string compare: hash both sides with SHA-256, then compare every byte.
+export async function safeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || !a || !b) return false;
+  const enc = new TextEncoder();
+  const [x, y] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(a)),
+    crypto.subtle.digest("SHA-256", enc.encode(b)),
+  ]);
+  const u = new Uint8Array(x), v = new Uint8Array(y);
+  let d = 0;
+  for (let i = 0; i < u.length; i++) d |= u[i] ^ v[i];
+  return d === 0;
+}
+
+// True when the request carries the owner key (header only; never a query string).
+export async function isAdmin(req, env) {
+  return Boolean(env.ADMIN_KEY) && (await safeEqual(req.headers.get("x-admin-key"), env.ADMIN_KEY));
+}
+
 // Simple per-isolate rate limit for admin routes (stops key guessing; not a hard global limit).
 const hits = new Map();
 export function rateLimited(req, limit = 60) {
@@ -38,10 +60,12 @@ export function rateLimited(req, limit = 60) {
   const h = (hits.get(ip) || []).filter((t) => now - t < 60000);
   h.push(now);
   hits.set(ip, h);
+  if (hits.size > 5000) for (const [k, v] of hits) if (!v.some((t) => now - t < 60000)) hits.delete(k);
   return h.length > limit;
 }
 
 export async function handleAdmin(p, req, env) {
+  if (!(await isAdmin(req, env))) return new Response("forbidden", { status: 403 });
   const body = await req.json().catch(() => ({}));
 
   if (p === "/api/admin/engine") {
@@ -73,6 +97,7 @@ export async function handleAdmin(p, req, env) {
 
   if (p === "/api/admin/retry") {
     const id = String(body.id || "");
+    if (!ID_RE.test(id)) return json({ error: "bad id" }, 400);
     const o = await getJson(env, `orders/${id}/order.json`);
     if (!o) return json({ error: "order not found" }, 404);
     const st = await getJson(env, `orders/${id}/status.json`);
@@ -81,12 +106,14 @@ export async function handleAdmin(p, req, env) {
     const prev = (await env.BOOKS.get(`orders/${id}/instance.txt`).then((x) => x?.text())) || id;
     await env.BOOK.get(prev).then((i) => i.terminate()).catch(() => {});
     await env.BOOKS.delete(`review/${id}`);
-    const r = await launch(env, id, body.email || null, `${id}-r${Date.now().toString(36)}`);
+    const savedEmail = body.email || (await getJson(env, `orders/${id}/email.json`))?.email || null;
+    const r = await launch(env, id, savedEmail, `${id}-r${Date.now().toString(36)}`);
     return json({ ok: true, result: r });
   }
 
   if (p === "/api/admin/cancel") {
     const id = String(body.id || "");
+    if (!ID_RE.test(id)) return json({ error: "bad id" }, 400);
     const inst = (await env.BOOKS.get(`orders/${id}/instance.txt`).then((x) => x?.text())) || id;
     try {
       await (await env.BOOK.get(inst)).terminate();
@@ -118,6 +145,16 @@ export async function handleAdmin(p, req, env) {
       return json({ error: "Cloudflare said: " + msg.slice(0, 200) }, 400);
     }
     return json({ ok: true, name });
+  }
+
+  if (p === "/api/admin/grant-credit") {
+    const rawCount = body.count === undefined || body.count === null || body.count === "" ? 3 : Number(body.count);
+    if (!Number.isInteger(rawCount) || rawCount < 1 || rawCount > 10) {
+      return json({ error: "count must be an integer between 1 and 10" }, 400);
+    }
+    const note = typeof body.note === "string" ? body.note : "";
+    const grant = await createAdminCredit(env, rawCount, note);
+    return json({ ok: true, ...grant, redeemUrl: `/?code=${grant.code}` });
   }
 
   return null;
