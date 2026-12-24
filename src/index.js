@@ -3,7 +3,8 @@ import { MARKETS, marketForCountry } from "./pricing.js";
 import { WORRIES } from "./cast.js";
 import { getJson, putJson } from "./store.js";
 export { BookWorkflow } from "./workflow.js";
-import { launch, engineConfig, handleAdmin, rateLimited } from "./admin.js";
+import { launch, engineConfig, handleAdmin, rateLimited, storedEmail } from "./admin.js";
+import { sendBookEmail } from "./deliver.js";
 
 const json = (d, s = 200) => Response.json(d, { status: s, headers: { "Cache-Control": "no-store" } });
 const newId = () => crypto.randomUUID().replace(/-/g, "");
@@ -24,9 +25,15 @@ async function stripeApi(env, path, params, method = "POST") {
 async function startBook(env, id, email) {
   const st = await getJson(env, `orders/${id}/status.json`);
   if (st && st.status !== "awaiting_payment") return;
-  try {
-    await launch(env, id, email);
-  } catch {}
+  await launch(env, id, email); // errors propagate so the webhook returns 500 and Stripe retries
+}
+
+// Constant-time compare of two hex strings.
+function safeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
 }
 
 async function hmacHex(secret, msg) {
@@ -84,7 +91,9 @@ export default {
       const m = MARKETS[v.order.market];
       await putJson(env, `orders/${id}/order.json`, { ...v.order, id, currency: m.currency, amount: m.amount });
       await putJson(env, `orders/${id}/status.json`, { status: "awaiting_payment" });
-      const s = await stripeApi(env, "checkout/sessions", {
+      let s;
+      try {
+        s = await stripeApi(env, "checkout/sessions", {
         mode: "payment",
         "line_items[0][quantity]": "1",
         "line_items[0][price_data][currency]": m.currency,
@@ -95,7 +104,11 @@ export default {
         allow_promotion_codes: "true",
         success_url: `${url.origin}/order.html?id=${id}&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${url.origin}/?cancelled=1`,
-      });
+        });
+      } catch (e) {
+        console.error("checkout failed", id, e?.message);
+        return json({ error: "Payment could not be started. Please try again in a minute." }, 502);
+      }
       return json({ url: s.url });
     }
 
@@ -108,7 +121,7 @@ export default {
       if (st.status === "awaiting_payment" && sid && env.STRIPE_SECRET_KEY) {
         const s = await stripeApi(env, `checkout/sessions/${encodeURIComponent(sid)}`, null, "GET").catch(() => null);
         if (s && s.metadata?.orderId === id && s.payment_status === "paid") {
-          await startBook(env, id, s.customer_details?.email);
+          await startBook(env, id, s.customer_details?.email).catch((e) => console.error("startBook", id, e?.message));
           st = await getJson(env, `orders/${id}/status.json`);
         }
       }
@@ -120,13 +133,24 @@ export default {
       const secret = env.STRIPE_WEBHOOK_SECRET;
       if (!secret) return new Response("not configured", { status: 503 });
       const body = await req.text();
-      const sig = Object.fromEntries((req.headers.get("stripe-signature") || "").split(",").map((x) => x.split("=")));
-      if (!sig.t || Math.abs(Date.now() / 1000 - Number(sig.t)) > 300 || (await hmacHex(secret, `${sig.t}.${body}`)) !== sig.v1)
-        return new Response("bad signature", { status: 400 });
+      // Header: t=...,v1=...,v1=... (several v1 during secret rotation)
+      const parts = (req.headers.get("stripe-signature") || "").split(",").map((x) => x.trim().split("="));
+      const t = parts.find(([k]) => k === "t")?.[1];
+      const v1s = parts.filter(([k]) => k === "v1").map(([, v]) => v);
+      if (!t || Math.abs(Date.now() / 1000 - Number(t)) > 300) return new Response("bad signature", { status: 400 });
+      const expected = await hmacHex(secret, `${t}.${body}`);
+      if (!v1s.some((v) => safeEqual(v, expected))) return new Response("bad signature", { status: 400 });
       const ev = JSON.parse(body);
-      if (ev.type === "checkout.session.completed" && ev.data.object.payment_status === "paid") {
-        const id = ev.data.object.metadata?.orderId;
-        if (id) await startBook(env, id, ev.data.object.customer_details?.email);
+      const obj = ev.data?.object || {};
+      const paidEvent =
+        (ev.type === "checkout.session.completed" && obj.payment_status === "paid") || ev.type === "checkout.session.async_payment_succeeded";
+      if (paidEvent && obj.metadata?.orderId) {
+        try {
+          await startBook(env, obj.metadata.orderId, obj.customer_details?.email);
+        } catch (e) {
+          console.error("webhook startBook", obj.metadata.orderId, e?.message);
+          return new Response("start failed", { status: 500 }); // Stripe retries
+        }
       }
       return new Response("ok");
     }
@@ -223,6 +247,7 @@ export default {
     if (p === "/api/admin/refund-note" && req.method === "POST") {
       if (!env.ADMIN_KEY || req.headers.get("x-admin-key") !== env.ADMIN_KEY) return new Response("forbidden", { status: 403 });
       const { id } = await req.json().catch(() => ({}));
+      if (!id || !(await getJson(env, `orders/${id}/status.json`))) return json({ error: "order not found" }, 404);
       await putJson(env, `orders/${id}/status.json`, { status: "failed", error: "Held by quality check. We will contact you to remake or refund." });
       await env.BOOKS.delete(`review/${id}`);
       return json({ ok: true });
@@ -235,7 +260,15 @@ export default {
       if (!st?.review || !st.pdfKey) return json({ error: "not in review" }, 400);
       await putJson(env, `orders/${id}/status.json`, { status: "ready", pdfKey: st.pdfKey, title: st.title });
       await env.BOOKS.delete(`review/${id}`);
-      return json({ ok: true });
+      // Released books were never emailed by the workflow (it stops at review), so deliver now.
+      const o = await getJson(env, `orders/${id}/order.json`);
+      let emailed = false, emailError = null;
+      try {
+        emailed = await sendBookEmail(env, { id, email: await storedEmail(env, id), title: st.title, childName: o?.childName || "Your child" });
+      } catch (e) {
+        emailError = String(e?.message || e).slice(0, 200);
+      }
+      return json({ ok: true, emailed, emailError });
     }
 
     if (p === "/studio" || p === "/studio/") return env.ASSETS.fetch(new Request(new URL("/studio/index.html", url), req));

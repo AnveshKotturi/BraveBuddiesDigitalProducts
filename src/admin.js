@@ -14,6 +14,8 @@ export const KEYS = [
   ["ADMIN_KEY", "Studio login key (changing it logs you out)"],
 ];
 
+export const storedEmail = async (env, id) => (await getJson(env, `orders/${id}/contact.json`))?.email || null;
+
 export const engineConfig = async (env) => (await getJson(env, "config/engine.json")) || { paused: false };
 
 // Starts (or queues, when paused) the workflow for an order. Instance id is stored so the studio can cancel it.
@@ -24,9 +26,18 @@ export async function launch(env, id, email, instanceId = id) {
     await env.BOOKS.put(`queue/${id}`, JSON.stringify({ id, email: email || null }));
     return "queued";
   }
+  if (email) await putJson(env, `orders/${id}/contact.json`, { email });
   await putJson(env, `orders/${id}/status.json`, { status: "generating", step: "Starting" });
   await env.BOOKS.put(`orders/${id}/instance.txt`, instanceId);
-  await env.BOOK.create({ id: instanceId, params: { id, email: email || null } });
+  try {
+    await env.BOOK.create({ id: instanceId, params: { id, email: email || null } });
+  } catch (e) {
+    // Duplicate id = another request (webhook vs order page) already started it. Anything else: undo so a retry can start it.
+    const exists = await env.BOOK.get(instanceId).then(() => true).catch(() => false);
+    if (exists) return "already-started";
+    await putJson(env, `orders/${id}/status.json`, { status: "awaiting_payment", error: String(e?.message || e).slice(0, 200) });
+    throw e;
+  }
   return "started";
 }
 
@@ -81,7 +92,7 @@ export async function handleAdmin(p, req, env) {
     const prev = (await env.BOOKS.get(`orders/${id}/instance.txt`).then((x) => x?.text())) || id;
     await env.BOOK.get(prev).then((i) => i.terminate()).catch(() => {});
     await env.BOOKS.delete(`review/${id}`);
-    const r = await launch(env, id, body.email || null, `${id}-r${Date.now().toString(36)}`);
+    const r = await launch(env, id, body.email || (await storedEmail(env, id)), `${id}-r${Date.now().toString(36)}`);
     return json({ ok: true, result: r });
   }
 

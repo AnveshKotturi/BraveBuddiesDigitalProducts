@@ -5,3 +5,6 @@ node_modules/
 *.zip
 *.log
 src/*.bak.js
+
+!.env.example
+dist/
