@@ -4,6 +4,7 @@ import { CAST, WORRIES, STYLE, castFor, castSheetPrompt } from "./cast.js";
 import { PRONOUNS } from "./validate.js";
 import { buildPdf } from "./pdf.js";
 import { getJson, putJson } from "./store.js";
+import { sendBookEmail } from "./deliver.js";
 
 const PAGES = 12;
 const HUMANIZE =
@@ -234,9 +235,9 @@ async function flux(env, prompt, refs = [], size = 1024, model = env.IMAGE_MODEL
   form.append("width", String(size));
   form.append("height", String(size));
   refs.slice(0, 4).forEach((b, i) => form.append(`input_image_${i}`, new Blob([b], { type: "image/jpeg" })));
-  const fr = new Response(form);
   if (model.includes("flux-2-dev")) form.append("steps", "28");
   form.append("seed", String(Math.floor(Math.random() * 1e9)));
+  const fr = new Response(form); // serialise after all fields are appended
   const out = await env.AI.run(model, { multipart: { body: fr.body, contentType: fr.headers.get("content-type") } });
   const bin = atob(out.image);
   const u = new Uint8Array(bin.length);
@@ -280,6 +281,7 @@ export class BookWorkflow extends WorkflowEntrypoint {
       env.BOOKS.put(`orders/${id}/cost.json`, JSON.stringify({ ...cost, imageModel: env.IMAGE_MODEL, at: new Date().toISOString(), usd: +(cost.pages * 0.055 + cost.refs * 0.016 + cost.text * 0.005 + cost.vision * 0.002).toFixed(3) }));
     try {
       const o = await getJson(env, `orders/${id}/order.json`);
+      if (!o) throw new Error(`order ${id} not found`);
       await status({ status: "generating", step: "Writing the story" });
       const draft = await step.do("story", RETRY, () => writeStory(env, o));
       const edited = await step.do("humanize", RETRY, () => humanizeStory(env, draft, o));
@@ -442,22 +444,7 @@ export class BookWorkflow extends WorkflowEntrypoint {
       }
       await status({ status: "ready", pdfKey, title: story.title });
 
-      if (email && env.RESEND_API_KEY && env.EMAIL_FROM && env.SITE_URL) {
-        await step.do("email", RETRY, async () => {
-          const link = `${env.SITE_URL}/order.html?id=${id}`;
-          await fetch("https://api.resend.com/emails", {
-            method: "POST",
-            headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-            body: JSON.stringify({
-              from: env.EMAIL_FROM,
-              to: email,
-              subject: `Your book is ready: ${story.title}`,
-              html: `<p>Hi!</p><p>${o.childName}'s Brave Buddies book is ready.</p><p><a href="${link}">Open your book</a> to download the PDF.</p><p>Sweet dreams,<br/>Brave Buddies</p>`,
-            }),
-          });
-          return true;
-        });
-      }
+      if (email) await step.do("email", RETRY, () => sendBookEmail(env, { id, email, title: story.title, childName: o.childName }));
     } catch (e) {
       await saveCost().catch(() => {});
       await status({ status: "failed", error: String(e?.message || e).slice(0, 300) });
